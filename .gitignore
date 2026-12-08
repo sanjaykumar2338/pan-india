@@ -26,3 +26,4 @@ Thumbs.db
 /storage/app/private/
 /storage/app/kyc/
 /storage/logs/
+/dist/

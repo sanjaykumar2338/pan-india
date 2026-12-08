@@ -1,5 +1,7 @@
 # Courier Portal
 
+For the prepared Hostinger shared-hosting package and deployment procedure, see [deploy/HOSTINGER.md](deploy/HOSTINGER.md). Live payments and courier mutations remain disabled.
+
 Laravel 12 PAN-India B2B courier portal. Requires PHP 8.2+, MySQL 8+/MariaDB, Composer, and Node.js to build frontend assets. It uses Blade, Tailwind CSS, Alpine.js, database queues, and cron-compatible scheduling. Live courier mutations and live payments are disabled by default.
 
 ## Local setup
