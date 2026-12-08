@@ -30,7 +30,12 @@ class AgentController extends Controller
 
     public function shipments(Request $request)
     {
-        return view('shared.shipments', ['shipments' => Shipment::where('user_id', $request->user()->id)->latest()->paginate(20), 'admin' => false]);
+        $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from', 'status' => 'nullable|in:reserved,needs_reconciliation,booked,failed']);
+        $query = Shipment::where('user_id', $request->user()->id);
+        if (! empty($filters['from'])) { $query->whereDate('created_at', '>=', $filters['from']); }
+        if (! empty($filters['to'])) { $query->whereDate('created_at', '<=', $filters['to']); }
+        if (! empty($filters['status'])) { $query->where('status', $filters['status']); }
+        return view('shared.shipments', ['shipments' => $query->latest()->paginate(20)->withQueryString(), 'admin' => false, 'filters' => $filters]);
     }
 
     public function transactions(Request $request)

@@ -23,6 +23,8 @@ class SettingsController extends Controller
         $data = $request->validated();
         $oldBalance = $provider->recorded_master_wallet_paise;
         $oldThreshold = $provider->master_wallet_alert_paise;
+        $before = $provider->only(['name', 'client_name', 'enabled', 'environment', 'master_wallet_alert_paise', 'recorded_master_wallet_paise']);
+        $before['commission'] = $provider->commission?->only(['type', 'fixed_paise', 'percentage_basis_points']);
         $fields = array_filter(['client_name' => $data['client_name'] ?? null, 'name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null);
         if (array_key_exists('recorded_master_wallet_paise', $data) && $data['recorded_master_wallet_paise'] !== null) {
             $fields['recorded_master_wallet_paise'] = $data['recorded_master_wallet_paise'];
@@ -33,7 +35,9 @@ class SettingsController extends Controller
         if ($provider->code === 'delhivery' && $provider->recorded_master_wallet_paise !== null && $provider->recorded_master_wallet_paise < $provider->master_wallet_alert_paise && ($oldBalance === null || $oldBalance >= $oldThreshold)) {
             User::where('role', 'super_admin')->each(fn (User $admin) => $admin->notify(new MasterWalletLow($provider->name, $provider->recorded_master_wallet_paise, $provider->master_wallet_alert_paise)));
         }
-        AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'provider.settings_updated', 'subject_type' => CourierProvider::class, 'subject_id' => $provider->id]);
+        $after = $provider->fresh()->only(['name', 'client_name', 'enabled', 'environment', 'master_wallet_alert_paise', 'recorded_master_wallet_paise']);
+        $after['commission'] = $provider->commission()->first()?->only(['type', 'fixed_paise', 'percentage_basis_points']);
+        AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'provider.settings_updated', 'subject_type' => CourierProvider::class, 'subject_id' => $provider->id, 'metadata' => ['before' => $before, 'after' => $after, 'token_rotated' => ! empty($data['api_token'])]]);
 
         return back()->with('status', 'Provider settings saved.');
     }
@@ -59,9 +63,11 @@ class SettingsController extends Controller
     public function saveBusiness(Request $request)
     {
         $data = $request->validate(['app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:20000']);
+        $before = SystemSetting::whereIn('key', array_keys($data))->pluck('value', 'key')->all();
         foreach ($data as $key => $value) {
             SystemSetting::updateOrCreate(['key' => $key], ['value' => $value]);
-        }AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'business.settings_updated']);
+        }
+        AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'business.settings_updated', 'metadata' => ['before' => $before, 'after' => $data]]);
 
         return back()->with('status', 'Business settings saved.');
     }

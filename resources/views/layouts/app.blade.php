@@ -10,7 +10,7 @@
    $links=auth()->user()->isAdmin() ? [
     ['Dashboard','admin.dashboard'],['Agents','admin.agents'],['KYC Approvals','admin.agents','pending'],['Parcels','admin.parcels'],['Inward','admin.inward'],['Outward','admin.outward'],['Labels','admin.labels'],['Pickup Locations','admin.pickup-locations'],['Pickup Requests','admin.pickup-requests'],['Wallets','admin.wallets'],['Transactions','admin.transactions'],['Courier APIs','admin.providers'],['Commission Settings','admin.commissions'],['Reports','admin.reports'],['Settings','admin.settings']
    ] : [
-    ['Dashboard','agent.dashboard'],['Book Parcel','agent.book-parcel'],['Inward Entry','agent.inward'],['Outward Entry','agent.outward'],['Shipments','agent.shipments'],['Pickup Request','agent.pickup-request'],['Print Labels','agent.labels'],['Wallet','agent.wallet'],['Transactions','agent.transactions'],['Profile','agent.profile']
+    ['Dashboard','agent.dashboard'],['Book Parcel','agent.book-parcel'],['Inward Entry','agent.inward'],['Outward Entry','agent.outward'],['Shipments','agent.shipments'],['Pickup Request','agent.pickup-request'],['Print Labels','agent.labels'],['Wallet','agent.wallet'],['Transactions','agent.transactions'],['Reports','agent.reports'],['Profile','agent.profile']
    ];
   @endphp
   @foreach($links as $link)

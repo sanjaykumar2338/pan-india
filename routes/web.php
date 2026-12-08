@@ -8,6 +8,8 @@ use App\Http\Controllers\DelhiveryController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ParcelController;
 use App\Http\Controllers\RazorpayWebhookController;
+use App\Http\Controllers\ReportsController;
+use App\Http\Controllers\WeightDisputeController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WalletRechargeController;
 use App\Http\Middleware\RequireRole;
@@ -44,6 +46,7 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::get('/receipts/{shipment}', [DocumentController::class, 'receipt'])->name('receipts.download');
     Route::get('/pickups/{pickup}/manifest', [DocumentController::class, 'manifest'])->name('manifests.download');
     Route::post('/parcels/{shipment}/reconcile', [DelhiveryAdminController::class, 'reconcileShipment'])->name('parcels.reconcile');
+    Route::post('/parcels/{shipment}/weight-disputes', [WeightDisputeController::class, 'store'])->name('parcels.weight-disputes');
     Route::get('/pickup-locations', [DelhiveryAdminController::class, 'locations'])->name('pickup-locations');
     Route::post('/pickup-locations/{location}/register', [DelhiveryAdminController::class, 'register'])->name('pickup-locations.register');
     Route::post('/pickup-locations/{location}/resolve', [DelhiveryAdminController::class, 'resolveLocation'])->name('pickup-locations.resolve');
@@ -51,7 +54,8 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::post('/pickup-requests/{pickup}/resolve', [DelhiveryAdminController::class, 'resolvePickup'])->name('pickup-requests.resolve');
     Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions');
     Route::get('/wallets', [AdminController::class, 'transactions'])->name('wallets');
-    Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports', [ReportsController::class, 'admin'])->name('reports');
+    Route::get('/reports/export/{format}', [ReportsController::class, 'export'])->name('reports.export');
     Route::get('/reports/recharges.csv', [AdminController::class, 'rechargesCsv'])->name('recharges.csv');
     Route::get('/courier-apis', [SettingsController::class, 'providers'])->name('providers');
     Route::put('/courier-apis/{provider}', [SettingsController::class, 'provider'])->name('provider.update');
@@ -81,6 +85,9 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::get('/pickup-request', [DelhiveryController::class, 'pickupForm'])->name('pickup-request');
     Route::post('/pickup-request', [DelhiveryController::class, 'pickup'])->name('pickup-request.store');
     Route::get('/transactions', [AgentController::class, 'transactions'])->name('transactions');
+    Route::get('/reports', [ReportsController::class, 'agent'])->name('reports');
+    Route::get('/reports/export/{format}', [ReportsController::class, 'export'])->name('reports.export');
+    Route::get('/wallet/statement.csv', [ReportsController::class, 'statement'])->name('wallet.statement');
     Route::get('/wallet', [AgentController::class, 'wallet'])->name('wallet');
     Route::post('/wallet/recharge', [WalletRechargeController::class, 'create'])->name('wallet.recharge');
     Route::post('/wallet/callback', [WalletRechargeController::class, 'callback'])->name('wallet.callback');

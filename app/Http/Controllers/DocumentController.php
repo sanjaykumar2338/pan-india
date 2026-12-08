@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditLog;
 use App\Models\PickupRequest;
 use App\Models\Shipment;
 use App\Services\Documents\LabelService;
@@ -50,7 +51,9 @@ class DocumentController extends Controller
         $data = $request->validate(['retail_rupees' => ['required', 'regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/']]);
         $parts = explode('.', (string) $data['retail_rupees']);
         $paise = (int) $parts[0] * 100 + (int) str_pad($parts[1] ?? '0', 2, '0');
+        $old = $shipment->retail_charge_paise;
         $shipment->update(['retail_charge_paise' => $paise]);
+        AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'shipment.retail_charge_updated', 'subject_type' => Shipment::class, 'subject_id' => $shipment->id, 'metadata' => ['from_paise' => $old, 'to_paise' => $paise]]);
 
         return back()->with('status', 'Retail price saved. Wallet charge is unchanged.');
     }

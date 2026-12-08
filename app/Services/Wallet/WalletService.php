@@ -6,6 +6,7 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Models\WeightDispute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +33,10 @@ class WalletService
 
     public function available(Wallet $wallet): int
     {
+        if (WeightDispute::whereHas('shipment', fn ($q) => $q->where('user_id', $wallet->user_id))->whereColumn('recovered_paise', '<', 'amount_paise')->exists()) {
+            return 0;
+        }
+
         return max(0, (int) $wallet->balance_paise - (int) $wallet->security_hold_paise - $this->reservePaise());
     }
 
@@ -68,7 +73,34 @@ class WalletService
             }
             $locked->update(['balance_paise' => $balance, 'security_hold_paise' => $hold]);
 
-            return $locked->transactions()->create(['type' => $type, 'amount_paise' => $amountPaise, 'balance_after_paise' => $balance, 'hold_after_paise' => $hold, 'available_after_paise' => max(0, $balance - $hold - $this->reservePaise()), 'reference' => $reference, 'description' => $description]);
+            $entry = $locked->transactions()->create(['type' => $type, 'amount_paise' => $amountPaise, 'balance_after_paise' => $balance, 'hold_after_paise' => $hold, 'available_after_paise' => max(0, $balance - $hold - $this->reservePaise()), 'reference' => $reference, 'description' => $description]);
+            if (in_array($type, ['credit', 'refund'], true)) {
+                $this->recoverWeightDisputes($locked);
+            }
+
+            return $entry;
+        }, 3);
+    }
+
+    public function recoverWeightDisputes(Wallet $wallet): void
+    {
+        DB::transaction(function () use ($wallet) {
+            $locked = Wallet::whereKey($wallet->id)->lockForUpdate()->firstOrFail();
+            $disputes = WeightDispute::whereHas('shipment', fn ($q) => $q->where('user_id', $locked->user_id))
+                ->whereColumn('recovered_paise', '<', 'amount_paise')->orderBy('id')->lockForUpdate()->get();
+            foreach ($disputes as $dispute) {
+                $remaining = (int) $dispute->amount_paise - (int) $dispute->recovered_paise;
+                $amount = min($remaining, max(0, (int) $locked->balance_paise - (int) $locked->security_hold_paise));
+                if ($amount === 0) { break; }
+                $balance = (int) $locked->balance_paise - $amount;
+                $locked->update(['balance_paise' => $balance]);
+                $locked->transactions()->create(['type' => 'weight_dispute', 'amount_paise' => $amount,
+                    'balance_after_paise' => $balance, 'hold_after_paise' => $locked->security_hold_paise,
+                    'available_after_paise' => max(0, $balance - $locked->security_hold_paise - $this->reservePaise()),
+                    'reference' => 'weight-dispute:'.$dispute->id.':'.($dispute->recovered_paise + $amount),
+                    'description' => 'Weight adjustment '.$dispute->reference]);
+                $dispute->increment('recovered_paise', $amount);
+            }
         }, 3);
     }
 }
