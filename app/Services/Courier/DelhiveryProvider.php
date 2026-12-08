@@ -144,6 +144,35 @@ class DelhiveryProvider implements CourierProviderInterface
         return ['status' => 'uncertain'];
     }
 
+    public function packingSlip(CourierProvider $provider, string $awb): array
+    {
+        if (! preg_match('/^[A-Za-z0-9-]{6,40}$/', $awb)) {
+            throw ValidationException::withMessages(['awb' => 'Invalid AWB.']);
+        }
+        try {
+            $response = $this->client($provider)->retry(2, 200, throw: false)
+                ->get($this->url($provider, '/api/p/packing_slip'), ['wbns' => $awb]);
+        } catch (\Throwable $exception) {
+            $this->logFailure('packing_slip', 0);
+            throw new RuntimeException('Packing slip lookup unavailable.');
+        }
+        if (! $response->successful()) {
+            $this->logFailure('packing_slip', $response->status());
+            throw new RuntimeException('Packing slip lookup unavailable.');
+        }
+        $packages = $response->json('packages');
+        if ((int) $response->json('packages_found') !== 1 || ! is_array($packages) || count($packages) !== 1 || ! is_array($packages[0])) {
+            throw ValidationException::withMessages(['label' => 'Delhivery has not confirmed a packing slip for this AWB.']);
+        }
+        $slip = $packages[0];
+        $returnedAwb = $slip['waybill'] ?? $slip['wbn'] ?? $slip['awb'] ?? null;
+        if ($returnedAwb !== null && (string) $returnedAwb !== $awb) {
+            throw ValidationException::withMessages(['label' => 'Packing slip AWB does not match the shipment.']);
+        }
+
+        return $slip;
+    }
+
     public function createPickup(CourierProvider $provider, CourierPickupLocation $pickup, string $date, string $time, int $count): array
     {
         $this->mutationAllowed();

@@ -32,7 +32,7 @@ Replace demo passwords or omit demo seeding outside local development. Configure
 
 ## Current boundaries
 
-Delhivery label printing and inward/outward management remain placeholders. External courier mutations are disabled by default.
+External courier mutations are disabled by default.
 
 ## Verification
 
@@ -44,7 +44,7 @@ Run `php artisan migrate --force` after deployment. Approved agents receive a wa
 
 Set `RAZORPAY_MODE=test`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in the server environment to enable test recharges. Configure the Razorpay webhook URL as `https://YOUR-DOMAIN/webhooks/razorpay` with `payment.captured` and `payment.failed` events. Keep the webhook secret distinct from the API key secret. Payment capture is required before wallet credit; checkout callbacks also fetch the payment from Razorpay before credit. To allow live mode, supply live keys, set `RAZORPAY_MODE=live`, and explicitly set `RAZORPAY_LIVE_ENABLED=true`. Never put secrets in `VITE_` variables.
 
-The Super Admin can set a fixed paise margin or a percentage in basis points on the Courier APIs page, and preview a booking charge on Commission settings. Delhivery master wallet balances are manually recorded. A balance below the configured threshold sends an admin email and appears as a recorded balance on the dashboard; automatic synchronization is disabled until Delhivery confirms an appropriate API capability. Courier mutation calls remain disabled by default; label printing is outside this phase.
+The Super Admin can set a fixed paise margin or a percentage in basis points on the Courier APIs page, and preview a booking charge on Commission settings. Delhivery master wallet balances are manually recorded. A balance below the configured threshold sends an admin email and appears as a recorded balance on the dashboard; automatic synchronization is disabled until Delhivery confirms an appropriate API capability. Courier mutation calls remain disabled by default.
 
 ## Delhivery One B2C integration (Phase 3)
 
@@ -53,3 +53,9 @@ This implementation follows Delhivery's [B2C developer portal](https://one.delhi
 `DELHIVERY_MUTATIONS_ENABLED=false` is the default. Leave it disabled until sandbox credentials are validated and an operator explicitly authorizes external warehouse, shipment and pickup calls. Tests mock every Delhivery response. When enabled, approval can start warehouse registration; admins can retry confirmed failed registrations. Uncertain warehouse, booking and pickup outcomes require manual verification in Delhivery One. In particular, an uncertain shipment retains its wallet hold and is never sent again automatically. Admins resolve it as booked with a confirmed AWB or failed only after confirming no shipment exists. Admins close completed pickups to allow a new request from the same shop.
 
 No officially documented B2C master wallet balance API was established during this phase, so automatic synchronization remains disabled. The manually recorded balance and existing ₹2,000 threshold alert remain available.
+
+## Parcel operations and documents (Phase 4)
+
+Inward scans are unique per agent and AWB. Outward scans accept one or many AWBs per submission and require booked shipments plus a confirmed scheduled pickup. The handover batch is atomic; a shipment can only be handed over once. Agents may set a customer retail price on a booked shipment without changing its wallet charge.
+
+[Delhivery's packing slip API](https://delhivery-express-api-doc.readme.io/reference/packing-slip-api) returns JSON for one AWB. The app checks that it finds a package for each confirmed booking, then renders a Code 128 barcode and the saved booking details as 4×6 thermal, A4 two-up or A4 four-up PDF labels. The label read request does not enable courier mutations. Receipts and pickup manifests are generated from local records. Live packing slip response details and the final label layout still require account-specific validation with Delhivery before production use.

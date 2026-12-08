@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\AgentDocument;
 use App\Models\AuditLog;
 use App\Models\CourierProvider;
+use App\Models\InwardParcel;
+use App\Models\ParcelHandover;
 use App\Models\PaymentTransaction;
 use App\Models\Shipment;
 use App\Models\User;
@@ -23,11 +25,11 @@ class AdminController extends Controller
     public function dashboard()
     {
         $stats = ['total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
-            'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(),
+            'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(), 'inward_parcels' => InwardParcel::count(), 'outward_handovers' => ParcelHandover::count(),
             'today_bookings' => Shipment::where('status', 'booked')->whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
             'revenue_paise' => Shipment::where('status', 'booked')->sum('commission_paise'), 'commission_paise' => Shipment::where('status', 'booked')->sum('commission_paise')];
 
-        return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise')]);
+        return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise'), 'recentInward' => InwardParcel::with('user')->latest()->limit(5)->get(), 'recentHandovers' => ParcelHandover::with('user')->latest()->limit(5)->get()]);
     }
 
     public function agents(Request $request)

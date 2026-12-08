@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\InwardParcel;
+use App\Models\ParcelHandover;
 use App\Models\PaymentTransaction;
 use App\Models\PickupRequest;
 use App\Models\Shipment;
@@ -18,10 +20,12 @@ class AgentController extends Controller
         $wallet = $wallets->ensure($user);
 
         return view('agent.dashboard', ['wallet' => $wallet, 'availablePaise' => $wallets->available($wallet), 'reservePaise' => $wallets->reservePaise(), 'stats' => ['total' => Shipment::where('user_id', $user->id)->count(),
-            'inward' => Shipment::where('user_id', $user->id)->where('direction', 'inward')->count(),
-            'outward' => Shipment::where('user_id', $user->id)->where('direction', 'outward')->count(),
-            'pickups' => PickupRequest::where('user_id', $user->id)->where('status', 'pending')->count()],
-            'shipments' => Shipment::where('user_id', $user->id)->latest()->limit(5)->get()]);
+            'inward' => InwardParcel::where('user_id', $user->id)->count(),
+            'outward' => ParcelHandover::where('user_id', $user->id)->count(),
+            'pickups' => PickupRequest::where('user_id', $user->id)->whereIn('status', ['pending', 'scheduled'])->count()],
+            'shipments' => Shipment::where('user_id', $user->id)->latest()->limit(5)->get(),
+            'recentInward' => InwardParcel::where('user_id', $user->id)->latest()->limit(5)->get(),
+            'recentHandovers' => ParcelHandover::where('user_id', $user->id)->latest()->limit(5)->get()]);
     }
 
     public function shipments(Request $request)
@@ -48,6 +52,8 @@ class AgentController extends Controller
 
     public function future(string $feature)
     {
-        return view('agent.future', compact('feature'));
+        return redirect()->route(match ($feature) {
+            'inward-entry' => 'agent.inward', 'outward-entry' => 'agent.outward', 'pickup-manifest' => 'agent.pickup-request', 'print-labels' => 'agent.labels'
+        });
     }
 }

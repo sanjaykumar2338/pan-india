@@ -10,6 +10,11 @@ class PickupRequest extends Model
 
     protected $guarded = [];
 
+    public function handovers()
+    {
+        return $this->hasMany(ParcelHandover::class);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

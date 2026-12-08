@@ -15,6 +15,11 @@ class Shipment extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function handover()
+    {
+        return $this->hasOne(ParcelHandover::class);
+    }
+
     public function events()
     {
         return $this->hasMany(ShipmentEvent::class);
