@@ -8,7 +8,9 @@ use App\Models\CourierProvider;
 use App\Models\PaymentTransaction;
 use App\Models\Shipment;
 use App\Models\User;
+use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Services\Wallet\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -20,10 +22,10 @@ class AdminController extends Controller
     {
         $stats = ['total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
             'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(),
-            'today_bookings' => Shipment::whereDate('created_at', today())->count(), 'wallet_collections_paise' => WalletTransaction::where('amount_paise', '>', 0)->sum('amount_paise'),
-            'revenue_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'), 'commission_paise' => Shipment::sum('commission_paise')];
+            'today_bookings' => Shipment::whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
+            'revenue_paise' => Shipment::whereNotNull('commission_paise')->sum('commission_paise'), 'commission_paise' => Shipment::sum('commission_paise')];
 
-        return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all()]);
+        return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise')]);
     }
 
     public function agents(Request $request)
@@ -53,6 +55,9 @@ class AdminController extends Controller
         DB::transaction(function () use ($agent, $data, $request) {
             $old = $agent->status;
             $agent->update($data);
+            if ($data['status'] === 'active') {
+                app(WalletService::class)->ensure($agent->fresh());
+            }
             AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'agent.status_changed', 'subject_type' => User::class, 'subject_id' => $agent->id, 'metadata' => ['from' => $old, 'to' => $data['status']]]);
         });
 
@@ -72,13 +77,73 @@ class AdminController extends Controller
         return view('shared.shipments', ['shipments' => Shipment::with('user')->latest()->paginate(20), 'admin' => true]);
     }
 
-    public function transactions()
+    private function filters(Request $request): array
     {
-        return view('shared.transactions', ['transactions' => WalletTransaction::latest()->paginate(20), 'admin' => true]);
+        return $request->validate(['agent_id' => 'nullable|integer|exists:users,id', 'from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from']);
     }
 
-    public function reports()
+    private function walletQuery(array $filters)
     {
-        return view('admin.reports');
+        $query = WalletTransaction::with('wallet.user');
+        if (! empty($filters['agent_id'])) {
+            $query->whereHas('wallet', fn ($q) => $q->where('user_id', $filters['agent_id']));
+        }
+        if (! empty($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+        if (! empty($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
+        }
+
+        return $query;
+    }
+
+    private function rechargeQuery(array $filters)
+    {
+        $query = PaymentTransaction::with('user')->where('method', 'razorpay');
+        if (! empty($filters['agent_id'])) {
+            $query->where('user_id', $filters['agent_id']);
+        }
+        if (! empty($filters['from'])) {
+            $query->whereDate('created_at', '>=', $filters['from']);
+        }
+        if (! empty($filters['to'])) {
+            $query->whereDate('created_at', '<=', $filters['to']);
+        }
+
+        return $query;
+    }
+
+    public function transactions(Request $request)
+    {
+        $filters = $this->filters($request);
+
+        return view('shared.transactions', ['transactions' => $this->walletQuery($filters)->latest()->paginate(20)->withQueryString(), 'admin' => true,
+            'wallets' => Wallet::with('user')->paginate(20), 'agents' => User::where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
+    }
+
+    public function reports(Request $request)
+    {
+        $filters = $this->filters($request);
+        $query = $this->rechargeQuery($filters);
+
+        return view('admin.reports', ['payments' => (clone $query)->latest()->paginate(20)->withQueryString(),
+            'completed_paise' => (clone $query)->where('status', 'completed')->sum('amount_paise'),
+            'pending_count' => (clone $query)->whereIn('status', ['pending', 'failed'])->count(),
+            'agents' => User::where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
+    }
+
+    public function rechargesCsv(Request $request)
+    {
+        $filters = $this->filters($request);
+
+        return response()->streamDownload(function () use ($filters) {
+            $stream = fopen('php://output', 'w');
+            fputcsv($stream, ['Reference', 'Agent', 'Email', 'Amount paise', 'Status', 'Order ID', 'Payment ID', 'Created']);
+            foreach ($this->rechargeQuery($filters)->orderBy('id')->cursor() as $payment) {
+                fputcsv($stream, [$payment->reference, $payment->user->name, $payment->user->email, $payment->amount_paise, $payment->status, $payment->order_id, $payment->payment_id, $payment->created_at]);
+            }
+            fclose($stream);
+        }, 'wallet-recharges.csv', ['Content-Type' => 'text/csv']);
     }
 }

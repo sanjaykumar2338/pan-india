@@ -3,10 +3,13 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\RazorpayWebhookController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\WalletRechargeController;
 use App\Http\Middleware\RequireRole;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
 Route::get('/', fn () => redirect()->route(! auth()->check() ? 'login' : (auth()->user()->isAdmin() ? 'admin.dashboard' : (auth()->user()->isActiveAgent() ? 'agent.dashboard' : 'agent.status'))));
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
@@ -21,6 +24,7 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 Route::get('/agent/status', fn () => view('agent.status'))->middleware('auth')->name('agent.status');
 Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')->name('admin.')->group(function () {
+    Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/agents', [AdminController::class, 'agents'])->name('agents');
     Route::get('/agents/{agent}', [AdminController::class, 'showAgent'])->name('agent.show');
@@ -30,17 +34,22 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions');
     Route::get('/wallets', [AdminController::class, 'transactions'])->name('wallets');
     Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
+    Route::get('/reports/recharges.csv', [AdminController::class, 'rechargesCsv'])->name('recharges.csv');
     Route::get('/courier-apis', [SettingsController::class, 'providers'])->name('providers');
     Route::put('/courier-apis/{provider}', [SettingsController::class, 'provider'])->name('provider.update');
     Route::get('/settings', [SettingsController::class, 'business'])->name('settings');
     Route::put('/settings', [SettingsController::class, 'saveBusiness'])->name('settings.update');
-    Route::get('/commission-settings', [SettingsController::class, 'providers'])->name('commissions');
+    Route::get('/commission-settings', [SettingsController::class, 'commissions'])->name('commissions');
+    Route::get('/commission-settings/quote', [SettingsController::class, 'quote'])->name('commissions.quote');
 });
 Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name('agent.')->group(function () {
+    Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
     Route::get('/', [AgentController::class, 'dashboard'])->name('dashboard');
     Route::get('/shipments', [AgentController::class, 'shipments'])->name('shipments');
     Route::get('/transactions', [AgentController::class, 'transactions'])->name('transactions');
     Route::get('/wallet', [AgentController::class, 'wallet'])->name('wallet');
+    Route::post('/wallet/recharge', [WalletRechargeController::class, 'create'])->name('wallet.recharge');
+    Route::post('/wallet/callback', [WalletRechargeController::class, 'callback'])->name('wallet.callback');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['book-parcel', 'inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
 });

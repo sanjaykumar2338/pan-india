@@ -6,6 +6,9 @@ use App\Http\Requests\ProviderSettingsRequest;
 use App\Models\AuditLog;
 use App\Models\CourierProvider;
 use App\Models\SystemSetting;
+use App\Models\User;
+use App\Notifications\MasterWalletLow;
+use App\Services\Commission\CommissionCalculator;
 use Illuminate\Http\Request;
 
 class SettingsController extends Controller
@@ -18,11 +21,34 @@ class SettingsController extends Controller
     public function provider(ProviderSettingsRequest $request, CourierProvider $provider)
     {
         $data = $request->validated();
-        $provider->update(array_filter(['name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null));
+        $oldBalance = $provider->recorded_master_wallet_paise;
+        $oldThreshold = $provider->master_wallet_alert_paise;
+        $fields = array_filter(['name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null);
+        if (array_key_exists('recorded_master_wallet_paise', $data) && $data['recorded_master_wallet_paise'] !== null) {
+            $fields['recorded_master_wallet_paise'] = $data['recorded_master_wallet_paise'];
+            $fields['master_wallet_recorded_at'] = now();
+        }
+        $provider->update($fields);
         $provider->commission()->updateOrCreate([], ['type' => $data['type'], 'fixed_paise' => $data['fixed_paise'], 'percentage_basis_points' => $data['percentage_basis_points']]);
+        if ($provider->code === 'delhivery' && $provider->recorded_master_wallet_paise !== null && $provider->recorded_master_wallet_paise < $provider->master_wallet_alert_paise && ($oldBalance === null || $oldBalance >= $oldThreshold)) {
+            User::where('role', 'super_admin')->each(fn (User $admin) => $admin->notify(new MasterWalletLow($provider->name, $provider->recorded_master_wallet_paise, $provider->master_wallet_alert_paise)));
+        }
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'provider.settings_updated', 'subject_type' => CourierProvider::class, 'subject_id' => $provider->id]);
 
         return back()->with('status', 'Provider settings saved.');
+    }
+
+    public function commissions()
+    {
+        return view('admin.commissions', ['providers' => CourierProvider::with('commission')->get()]);
+    }
+
+    public function quote(Request $request, CommissionCalculator $calculator)
+    {
+        $data = $request->validate(['provider_id' => 'required|integer|exists:courier_providers,id', 'base_paise' => 'required|integer|min:0|max:100000000']);
+        $provider = CourierProvider::findOrFail($data['provider_id']);
+
+        return view('admin.commissions', ['providers' => CourierProvider::with('commission')->get(), 'quote' => $calculator->quote($provider, (int) $data['base_paise']), 'quotedProvider' => $provider]);
     }
 
     public function business()
@@ -32,7 +58,7 @@ class SettingsController extends Controller
 
     public function saveBusiness(Request $request)
     {
-        $data = $request->validate(['app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:0', 'security_hold_paise' => 'required|integer|min:0']);
+        $data = $request->validate(['app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:20000']);
         foreach ($data as $key => $value) {
             SystemSetting::updateOrCreate(['key' => $key], ['value' => $value]);
         }AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'business.settings_updated']);

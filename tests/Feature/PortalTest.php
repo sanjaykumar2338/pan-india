@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\CourierProvider;
 use App\Models\Shipment;
 use App\Models\User;
-use App\Models\Wallet;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -26,7 +25,6 @@ class PortalTest extends TestCase
     private function agent(string $status = 'active'): User
     {
         $user = User::factory()->create(['role' => 'agent', 'status' => $status]);
-        Wallet::create(['user_id' => $user->id]);
 
         return $user;
     }

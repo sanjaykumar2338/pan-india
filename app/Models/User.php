@@ -19,6 +19,15 @@ class User extends Authenticatable
         return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
     }
 
+    protected static function booted(): void
+    {
+        static::saved(function (self $user) {
+            if ($user->isActiveAgent()) {
+                $user->wallet()->firstOrCreate([], ['balance_paise' => 0, 'security_hold_paise' => 0]);
+            }
+        });
+    }
+
     public function profile()
     {
         return $this->hasOne(AgentProfile::class);

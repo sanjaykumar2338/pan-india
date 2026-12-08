@@ -14,6 +14,14 @@ return [
     |
     */
 
+    'razorpay' => [
+        'mode' => env('RAZORPAY_MODE', 'test'),
+        'key_id' => env('RAZORPAY_KEY_ID'),
+        'key_secret' => env('RAZORPAY_KEY_SECRET'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
+        'live_enabled' => env('RAZORPAY_LIVE_ENABLED', false),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

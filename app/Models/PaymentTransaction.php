@@ -9,4 +9,9 @@ class PaymentTransaction extends Model
     protected $table = 'payment_transactions';
 
     protected $guarded = [];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
 }

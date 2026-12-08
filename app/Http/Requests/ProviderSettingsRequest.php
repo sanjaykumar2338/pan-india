@@ -18,6 +18,7 @@ class ProviderSettingsRequest extends FormRequest
             'environment' => 'required|in:sandbox,production', 'type' => 'required|in:fixed,percentage',
             'fixed_paise' => 'required|integer|min:0', 'percentage_basis_points' => 'required|integer|min:0|max:10000',
             'master_wallet_alert_paise' => 'required|integer|min:0',
+            'recorded_master_wallet_paise' => 'nullable|integer|min:0',
         ];
     }
 }

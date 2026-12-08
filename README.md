@@ -37,3 +37,11 @@ Delhivery One is configured as the default provider through `CourierProviderInte
 ## Verification
 
 Run `php artisan test`. The feature tests cover registration and KYC storage, admin approval and suspension, role and data isolation, encrypted credential masking, login and logout, and dashboard navigation.
+
+## Wallet recharges and commission (Phase 2)
+
+Run `php artisan migrate --force` after deployment. Approved agents receive a wallet automatically; existing approved agents without one are backfilled. Amounts are stored in integer paise. The minimum recharge is ₹500 and the minimum unavailable security reserve is ₹200. Admins can raise either value under Business settings. Additional holds and releases are recorded separately in the immutable wallet ledger.
+
+Set `RAZORPAY_MODE=test`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in the server environment to enable test recharges. Configure the Razorpay webhook URL as `https://YOUR-DOMAIN/webhooks/razorpay` with `payment.captured` and `payment.failed` events. Keep the webhook secret distinct from the API key secret. Payment capture is required before wallet credit; checkout callbacks also fetch the payment from Razorpay before credit. To allow live mode, supply live keys, set `RAZORPAY_MODE=live`, and explicitly set `RAZORPAY_LIVE_ENABLED=true`. Never put secrets in `VITE_` variables.
+
+The Super Admin can set a fixed paise margin or a percentage in basis points on the Courier APIs page, and preview a booking charge on Commission settings. Delhivery master wallet balances are manually recorded. A balance below the configured threshold sends an admin email and appears as a recorded balance on the dashboard; automatic synchronization is disabled until Delhivery confirms an appropriate API capability. No live booking, label, or pickup API integration is enabled here.
