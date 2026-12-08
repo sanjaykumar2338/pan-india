@@ -14,6 +14,10 @@ return [
     |
     */
 
+    'delhivery' => [
+        'mutations_enabled' => env('DELHIVERY_MUTATIONS_ENABLED', false),
+    ],
+
     'razorpay' => [
         'mode' => env('RAZORPAY_MODE', 'test'),
         'key_id' => env('RAZORPAY_KEY_ID'),

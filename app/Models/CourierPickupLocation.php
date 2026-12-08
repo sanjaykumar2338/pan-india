@@ -9,4 +9,14 @@ class CourierPickupLocation extends Model
     protected $table = 'courier_pickup_locations';
 
     protected $guarded = [];
+
+    public function user()
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function provider()
+    {
+        return $this->belongsTo(CourierProvider::class, 'courier_provider_id');
+    }
 }

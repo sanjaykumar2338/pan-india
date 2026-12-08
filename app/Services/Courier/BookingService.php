@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Services\Courier;
+
+use App\Models\CourierPickupLocation;
+use App\Models\Shipment;
+use App\Models\User;
+use App\Services\Commission\CommissionCalculator;
+use App\Services\Wallet\WalletService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+
+class BookingService
+{
+    public function __construct(private CourierManager $manager, private CommissionCalculator $calculator, private WalletService $wallets) {}
+
+    public function quote(User $agent, array $data): array
+    {
+        $provider = $this->manager->active('delhivery');
+        if (! $agent->isActiveAgent()) {
+            throw ValidationException::withMessages(['agent' => 'Agent approval is required.']);
+        }
+        $origin = $agent->profile?->pincode;
+        if (! preg_match('/^[1-9][0-9]{5}$/', (string) $origin) || ! preg_match('/^[1-9][0-9]{5}$/', (string) $data['destination_pincode'])) {
+            throw ValidationException::withMessages(['pincode' => 'Valid six-digit origin and destination pincodes are required.']);
+        }
+        $courier = $this->manager->provider('delhivery');
+        if (! $courier->serviceable($provider, $origin) || ! $courier->serviceable($provider, $data['destination_pincode'])) {
+            throw ValidationException::withMessages(['pincode' => 'Origin or destination is not serviceable for prepaid shipping.']);
+        }
+        // Delhivery's documented rate endpoint accepts chargeable grams, but no dimensions.
+        $base = $courier->estimate($provider, $origin, $data['destination_pincode'], (int) $data['weight_grams']);
+
+        return $this->calculator->quote($provider, $base);
+    }
+
+    public function book(User $agent, array $data): Shipment
+    {
+        $provider = $this->manager->active('delhivery');
+        $courier = $this->manager->provider('delhivery');
+        if (! $provider->client_name) {
+            throw ValidationException::withMessages(['courier' => 'Delhivery client account name is missing.']);
+        }
+        if (! $courier->supportsLiveBooking()) {
+            throw ValidationException::withMessages(['courier' => 'Booking is disabled pending operational approval.']);
+        }
+        $existing = Shipment::where('idempotency_key', $data['idempotency_key'])->first();
+        if ($existing) {
+            if ($existing->user_id !== $agent->id) {
+                abort(403);
+            }
+
+return $existing;
+        }
+        $pickup = CourierPickupLocation::where('user_id', $agent->id)->where('courier_provider_id', $provider->id)->where('status', 'registered')->first();
+        if (! $pickup) {
+            throw ValidationException::withMessages(['pickup' => 'Your shop pickup location must be registered first.']);
+        }
+        $quote = $this->quote($agent, $data);
+        [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote) {
+            $existing = Shipment::where('idempotency_key', $data['idempotency_key'])->first();
+            if ($existing) {
+                return [$existing, false];
+            }
+            $wallet = $this->wallets->ensure($agent);
+            $reference = 'PI-'.strtoupper(substr(str_replace('-', '', $data['idempotency_key']), 0, 20));
+            $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'courier_pickup_location_id' => $pickup->id, 'reference' => $reference, 'idempotency_key' => $data['idempotency_key'], 'direction' => 'outward', 'status' => 'reserved', 'sender_name' => $data['sender_name'], 'sender_mobile' => $data['sender_mobile'], 'recipient_name' => $data['recipient_name'], 'recipient_mobile' => $data['recipient_mobile'], 'destination_address' => $data['destination_address'], 'destination_pincode' => $data['destination_pincode'], 'weight_grams' => $data['weight_grams'], 'length_cm' => $data['length_cm'], 'width_cm' => $data['width_cm'], 'height_cm' => $data['height_cm'], 'seller_gst_tin' => $data['seller_gst_tin'], 'hsn_code' => $data['hsn_code'], 'product_description' => $data['product_description'], 'invoice_reference' => $data['invoice_reference'], 'package_value_paise' => $data['package_value_rupees'] * 100, 'base_rate_paise' => $quote['base_paise'], 'commission_paise' => $quote['margin_paise'], 'quoted_amount_paise' => $quote['total_paise']]);
+            $this->wallets->apply($wallet, 'hold', $quote['total_paise'], 'booking:'.$reference.':hold', 'Booking charge reserved');
+            $shipment->events()->create(['status' => 'reserved', 'occurred_at' => now()]);
+
+            return [$shipment, true];
+        }, 3);
+        if (! $created) {
+            return $shipment;
+        }
+        try {
+            $result = $courier->createShipment($provider, $shipment, $pickup);
+        } catch (\Throwable $e) {
+            Log::warning('Delhivery manifest adapter failed', ['shipment_id' => $shipment->id]);
+            $result = ['status' => 'uncertain'];
+        }
+        if ($result['status'] === 'success') {
+            try {
+                return $this->settle($shipment, 'booked', $result['awb']);
+            } catch (\Throwable $e) {
+                Log::warning('Delhivery booking settlement needs review', ['shipment_id' => $shipment->id]);
+                $result = ['status' => 'uncertain'];
+            }
+        }
+        if ($result['status'] === 'failure') {
+            return $this->settle($shipment, 'failed', null);
+        }
+        $shipment->update(['status' => 'needs_reconciliation', 'reconciliation_note' => 'Delhivery response was uncertain; verify order reference before resolving.'.(isset($result['awb']) ? ' Reported AWB: '.preg_replace('/[^A-Za-z0-9-]/', '', (string) $result['awb']) : '')]);
+        $shipment->events()->create(['status' => 'needs_reconciliation', 'occurred_at' => now()]);
+
+        return $shipment->fresh();
+    }
+
+    public function settle(Shipment $shipment, string $outcome, ?string $awb = null): Shipment
+    {
+        return DB::transaction(function () use ($shipment, $outcome, $awb) {
+            $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+            if (in_array($locked->status, ['booked', 'failed'], true)) {
+                return $locked;
+            }
+            if (! in_array($locked->status, ['reserved', 'needs_reconciliation'], true)) {
+                throw ValidationException::withMessages(['shipment' => 'Shipment cannot be resolved.']);
+            }
+            if ($outcome === 'booked' && (! $awb || Shipment::where('tracking_number', $awb)->whereKeyNot($locked->id)->exists())) {
+                throw ValidationException::withMessages(['awb' => 'A unique confirmed AWB is required.']);
+            }
+            if (! in_array($outcome, ['booked', 'failed'], true)) {
+                throw ValidationException::withMessages(['shipment' => 'Invalid outcome.']);
+            }
+            $wallet = $this->wallets->ensure($locked->user);
+            $amount = (int) $locked->quoted_amount_paise;
+            $this->wallets->apply($wallet, 'release', $amount, 'booking:'.$locked->reference.':release', 'Booking hold resolved');
+            if ($outcome === 'booked') {
+                $this->wallets->apply($wallet, 'debit', $amount, 'booking:'.$locked->reference.':debit', 'Confirmed Delhivery booking');
+            }
+            $locked->update(['status' => $outcome, 'tracking_number' => $outcome === 'booked' ? $awb : null, 'reconciliation_note' => null]);
+            $locked->events()->create(['status' => $outcome, 'occurred_at' => now()]);
+
+            return $locked;
+        }, 3);
+    }
+}

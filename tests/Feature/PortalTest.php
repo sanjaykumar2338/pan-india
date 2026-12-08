@@ -89,14 +89,14 @@ class PortalTest extends TestCase
         $admin = User::where('role', 'super_admin')->firstOrFail();
         $agent = User::where('role', 'agent')->firstOrFail();
         $this->actingAs($admin);
-        foreach (['admin.dashboard', 'admin.agents', 'admin.parcels', 'admin.wallets', 'admin.transactions', 'admin.providers', 'admin.commissions', 'admin.reports', 'admin.settings'] as $route) {
+        foreach (['admin.dashboard', 'admin.agents', 'admin.parcels', 'admin.pickup-locations', 'admin.pickup-requests', 'admin.wallets', 'admin.transactions', 'admin.providers', 'admin.commissions', 'admin.reports', 'admin.settings'] as $route) {
             $this->get(route($route))->assertOk();
         }
         $this->actingAs($agent);
-        foreach (['agent.dashboard', 'agent.shipments', 'agent.wallet', 'agent.transactions', 'agent.profile'] as $route) {
+        foreach (['agent.dashboard', 'agent.shipments', 'agent.book-parcel', 'agent.pickup-request', 'agent.wallet', 'agent.transactions', 'agent.profile'] as $route) {
             $this->get(route($route))->assertOk();
         }
-        foreach (['book-parcel', 'inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'] as $feature) {
+        foreach (['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'] as $feature) {
             $this->get(route('agent.future', $feature))->assertOk();
         }
     }

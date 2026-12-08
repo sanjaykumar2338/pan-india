@@ -23,7 +23,7 @@ class SettingsController extends Controller
         $data = $request->validated();
         $oldBalance = $provider->recorded_master_wallet_paise;
         $oldThreshold = $provider->master_wallet_alert_paise;
-        $fields = array_filter(['name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null);
+        $fields = array_filter(['client_name' => $data['client_name'] ?? null, 'name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null);
         if (array_key_exists('recorded_master_wallet_paise', $data) && $data['recorded_master_wallet_paise'] !== null) {
             $fields['recorded_master_wallet_paise'] = $data['recorded_master_wallet_paise'];
             $fields['master_wallet_recorded_at'] = now();

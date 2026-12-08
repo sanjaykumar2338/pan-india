@@ -2,6 +2,15 @@
 
 namespace App\Services\Courier;
 
+use App\Models\CourierPickupLocation;
+use App\Models\CourierProvider;
+use App\Models\Shipment;
+use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
 class DelhiveryProvider implements CourierProviderInterface
 {
     public function code(): string
@@ -11,6 +20,146 @@ class DelhiveryProvider implements CourierProviderInterface
 
     public function supportsLiveBooking(): bool
     {
+        return (bool) config('services.delhivery.mutations_enabled');
+    }
+
+    private function url(CourierProvider $provider, string $path): string
+    {
+        return ($provider->environment === 'production' ? 'https://track.delhivery.com' : 'https://staging-express.delhivery.com').$path;
+    }
+
+    private function client(CourierProvider $provider)
+    {
+        return Http::withHeaders(['Authorization' => 'Token '.$provider->api_token, 'Accept' => 'application/json'])->timeout(10)->connectTimeout(3);
+    }
+
+    private function mutationAllowed(): void
+    {
+        if (! $this->supportsLiveBooking()) {
+            throw ValidationException::withMessages(['courier' => 'Courier mutations require operational approval and configuration.']);
+        }
+    }
+
+    private function logFailure(string $operation, int $status): void
+    {
+        Log::warning('Delhivery operation failed', ['operation' => $operation, 'http_status' => $status]);
+    }
+
+    public function serviceable(CourierProvider $provider, string $pin): bool
+    {
+        if (! preg_match('/^[1-9][0-9]{5}$/', $pin)) {
+            throw ValidationException::withMessages(['pincode' => 'Enter a valid six-digit pincode.']);
+        }
+        try {
+            $r = $this->client($provider)->retry(2, 200, throw: false)->get($this->url($provider, '/c/api/pin-codes/json/'), ['filter_codes' => $pin]);
+        } catch (\Throwable $e) {
+            $this->logFailure('serviceability', 0);
+            throw new RuntimeException('Pincode lookup unavailable.');
+        }
+        if (! $r->successful()) {
+            $this->logFailure('serviceability', $r->status());
+            throw new RuntimeException('Pincode lookup unavailable.');
+        }
+        $delivery = $r->json('delivery_codes');
+        if (! is_array($delivery) || count($delivery) === 0) {
+            return false;
+        }
+        foreach ($delivery as $row) {
+            $p = $row['postal_code'] ?? [];
+            if ((string) ($p['pin'] ?? '') === $pin && ($p['pre_paid'] ?? 'N') === 'Y') {
+                return true;
+            }
+        }
+
         return false;
+    }
+
+    public function estimate(CourierProvider $provider, string $origin, string $destination, int $weightGrams): int
+    {
+        if ($weightGrams < 1) {
+            throw ValidationException::withMessages(['weight_grams' => 'Weight must be positive.']);
+        }
+        try {
+            $r = $this->client($provider)->retry(2, 200, throw: false)->get($this->url($provider, '/api/kinko/v1/invoice/charges/.json'), ['md' => 'S', 'cgm' => $weightGrams, 'o_pin' => $origin, 'd_pin' => $destination, 'ss' => 'Delivered', 'pt' => 'Pre-paid']);
+        } catch (\Throwable $e) {
+            $this->logFailure('estimate', 0);
+            throw new RuntimeException('Rate lookup unavailable.');
+        }
+        if (! $r->successful()) {
+            $this->logFailure('estimate', $r->status());
+            throw new RuntimeException('Rate lookup unavailable.');
+        }
+        $value = $r->json('total_amount');
+        if (is_array($r->json()) && array_is_list($r->json())) {
+            $value = $r->json('0.total_amount');
+        }
+        if (! is_numeric($value) || (float) $value <= 0) {
+            throw new RuntimeException('Rate response unavailable.');
+        }
+        $decimal = (string) $value;
+        if (! preg_match('/^([0-9]+)(?:\.([0-9]{1,2}))?$/', $decimal, $parts)) {
+            throw new RuntimeException('Invalid rate precision.');
+        }
+
+        return (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '0', 2, '0');
+    }
+
+    public function registerPickup(CourierProvider $provider, User $agent, string $warehouseName): array
+    {
+        $this->mutationAllowed();
+        $profile = $agent->profile;
+        $body = ['phone' => $agent->mobile, 'city' => $profile->city, 'name' => $warehouseName, 'pin' => $profile->pincode, 'address' => $profile->shop_address, 'country' => 'India', 'email' => $agent->email, 'registered_name' => $warehouseName, 'return_address' => $profile->shop_address, 'return_pin' => $profile->pincode, 'return_city' => $profile->city, 'return_state' => $profile->state, 'return_country' => 'India'];
+        try {
+            $r = $this->client($provider)->post($this->url($provider, '/api/backend/clientwarehouse/create/'), $body);
+        } catch (\Throwable $e) {
+            $this->logFailure('warehouse', 0);
+
+            return ['status' => 'uncertain'];
+        }
+        if ($r->successful() && $r->json('success') === true) {
+            return ['status' => 'success', 'external_id' => $warehouseName];
+        }
+        $this->logFailure('warehouse', $r->status());
+
+        return ['status' => 'uncertain'];
+    }
+
+    public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array
+    {
+        $this->mutationAllowed();
+        $body = ['shipments' => [['client' => $provider->client_name, 'seller_gst_tin' => $shipment->seller_gst_tin, 'hsn_code' => $shipment->hsn_code, 'invoice_reference' => $shipment->invoice_reference, 'products_desc' => $shipment->product_description, 'total_amount' => $shipment->package_value_paise / 100, 'name' => $shipment->recipient_name, 'add' => $shipment->destination_address, 'pin' => $shipment->destination_pincode, 'phone' => $shipment->recipient_mobile, 'order' => $shipment->reference, 'payment_mode' => 'Pre-paid', 'weight' => $shipment->weight_grams, 'shipment_length' => $shipment->length_cm, 'shipment_width' => $shipment->width_cm, 'shipment_height' => $shipment->height_cm]], 'pickup_location' => ['name' => $pickup->external_id]];
+        try {
+            $r = $this->client($provider)->asForm()->post($this->url($provider, '/api/cmu/create.json'), ['format' => 'json', 'data' => json_encode($body, JSON_THROW_ON_ERROR)]);
+        } catch (\Throwable $e) {
+            $this->logFailure('manifest', 0);
+
+            return ['status' => 'uncertain'];
+        }
+        $awb = $r->json('packages.0.waybill');
+        if ($r->successful() && $r->json('success') === true && is_scalar($awb) && (string) $awb !== '') {
+            return ['status' => 'success', 'awb' => (string) $awb];
+        }
+        $this->logFailure('manifest', $r->status());
+
+        return ['status' => 'uncertain'];
+    }
+
+    public function createPickup(CourierProvider $provider, CourierPickupLocation $pickup, string $date, string $time, int $count): array
+    {
+        $this->mutationAllowed();
+        try {
+            $r = $this->client($provider)->post($this->url($provider, '/fm/request/new/'), ['pickup_time' => $time, 'pickup_date' => $date, 'pickup_location' => $pickup->external_id, 'expected_package_count' => $count]);
+        } catch (\Throwable $e) {
+            $this->logFailure('pickup', 0);
+
+            return ['status' => 'uncertain'];
+        }
+        $id = $r->json('pickup_id');
+        if ($r->successful() && is_scalar($id) && (string) $id !== '') {
+            return ['status' => 'success', 'external_id' => (string) $id];
+        }
+        $this->logFailure('pickup', $r->status());
+
+        return ['status' => 'uncertain'];
     }
 }

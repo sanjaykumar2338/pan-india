@@ -3,6 +3,8 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DelhiveryAdminController;
+use App\Http\Controllers\DelhiveryController;
 use App\Http\Controllers\RazorpayWebhookController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WalletRechargeController;
@@ -24,13 +26,18 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 Route::get('/agent/status', fn () => view('agent.status'))->middleware('auth')->name('agent.status');
 Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')->name('admin.')->group(function () {
-    Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
     Route::get('/agents', [AdminController::class, 'agents'])->name('agents');
     Route::get('/agents/{agent}', [AdminController::class, 'showAgent'])->name('agent.show');
     Route::patch('/agents/{agent}/status', [AdminController::class, 'status'])->name('agent.status');
     Route::get('/documents/{document}', [AdminController::class, 'document'])->name('document');
     Route::get('/parcels', [AdminController::class, 'shipments'])->name('parcels');
+    Route::post('/parcels/{shipment}/reconcile', [DelhiveryAdminController::class, 'reconcileShipment'])->name('parcels.reconcile');
+    Route::get('/pickup-locations', [DelhiveryAdminController::class, 'locations'])->name('pickup-locations');
+    Route::post('/pickup-locations/{location}/register', [DelhiveryAdminController::class, 'register'])->name('pickup-locations.register');
+    Route::post('/pickup-locations/{location}/resolve', [DelhiveryAdminController::class, 'resolveLocation'])->name('pickup-locations.resolve');
+    Route::get('/pickup-requests', [DelhiveryAdminController::class, 'requests'])->name('pickup-requests');
+    Route::post('/pickup-requests/{pickup}/resolve', [DelhiveryAdminController::class, 'resolvePickup'])->name('pickup-requests.resolve');
     Route::get('/transactions', [AdminController::class, 'transactions'])->name('transactions');
     Route::get('/wallets', [AdminController::class, 'transactions'])->name('wallets');
     Route::get('/reports', [AdminController::class, 'reports'])->name('reports');
@@ -43,13 +50,17 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::get('/commission-settings/quote', [SettingsController::class, 'quote'])->name('commissions.quote');
 });
 Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name('agent.')->group(function () {
-    Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
     Route::get('/', [AgentController::class, 'dashboard'])->name('dashboard');
     Route::get('/shipments', [AgentController::class, 'shipments'])->name('shipments');
+    Route::get('/book-parcel', [DelhiveryController::class, 'form'])->name('book-parcel');
+    Route::post('/book-parcel/quote', [DelhiveryController::class, 'quote'])->name('book-parcel.quote');
+    Route::post('/book-parcel', [DelhiveryController::class, 'book'])->name('book-parcel.store');
+    Route::get('/pickup-request', [DelhiveryController::class, 'pickupForm'])->name('pickup-request');
+    Route::post('/pickup-request', [DelhiveryController::class, 'pickup'])->name('pickup-request.store');
     Route::get('/transactions', [AgentController::class, 'transactions'])->name('transactions');
     Route::get('/wallet', [AgentController::class, 'wallet'])->name('wallet');
     Route::post('/wallet/recharge', [WalletRechargeController::class, 'create'])->name('wallet.recharge');
     Route::post('/wallet/callback', [WalletRechargeController::class, 'callback'])->name('wallet.callback');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
-    Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['book-parcel', 'inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
+    Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
 });

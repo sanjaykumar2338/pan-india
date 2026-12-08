@@ -1,0 +1,196 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AgentProfile;
+use App\Models\CommissionSetting;
+use App\Models\CourierPickupLocation;
+use App\Models\CourierProvider;
+use App\Models\PickupRequest;
+use App\Models\Shipment;
+use App\Models\User;
+use App\Models\WalletTransaction;
+use App\Services\Courier\BookingService;
+use App\Services\Courier\PickupLocationService;
+use App\Services\Courier\PickupRequestService;
+use App\Services\Wallet\WalletService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class DelhiveryIntegrationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function setupCourier(): array
+    {
+        config()->set('services.delhivery.mutations_enabled', true);
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active', 'mobile' => '9876543210']);
+        AgentProfile::create(['user_id' => $agent->id, 'shop_name' => 'Shop', 'shop_address' => 'Main Road', 'city' => 'Ahmedabad', 'state' => 'Gujarat', 'pincode' => '380001']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'enabled' => true, 'api_token' => 'test-token', 'client_name' => 'CLIENT', 'environment' => 'sandbox']);
+        CommissionSetting::create(['courier_provider_id' => $provider->id, 'type' => 'fixed', 'fixed_paise' => 5000, 'percentage_basis_points' => 0]);
+        $location = CourierPickupLocation::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'status' => 'registered', 'external_id' => 'PI-'.$agent->id]);
+        app(WalletService::class)->apply($agent->wallet, 'credit', 100000, 'opening');
+
+        return [$agent, $provider, $location];
+    }
+
+    private function data(): array
+    {
+        return ['idempotency_key' => '11111111-1111-4111-8111-111111111111', 'sender_name' => 'Sender', 'sender_mobile' => '9876543210', 'recipient_name' => 'Receiver', 'recipient_mobile' => '9876543211', 'destination_address' => 'Receiver Road', 'destination_pincode' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'seller_gst_tin' => '24ABCDE1234F1Z5', 'hsn_code' => '6109', 'product_description' => 'Shirt', 'invoice_reference' => 'INV-1', 'package_value_rupees' => 500];
+    }
+
+    private function fakeCourier(array $manifest): void
+    {
+        Http::fake(function (HttpRequest $r) use ($manifest) {
+            if (str_contains($r->url(), '/pin-codes/')) {
+                $pin = $r->data()['filter_codes'];
+
+                return Http::response(['delivery_codes' => [['postal_code' => ['pin' => $pin, 'pre_paid' => 'Y']]]]);
+            }
+            if (str_contains($r->url(), '/invoice/charges/')) {
+                return Http::response(['total_amount' => '100.00']);
+            }
+            if (str_contains($r->url(), '/cmu/create.json')) {
+                return Http::response($manifest);
+            }
+            if (str_contains($r->url(), '/clientwarehouse/create/')) {
+                return Http::response(['success' => true]);
+            }
+            if (str_contains($r->url(), '/fm/request/new/')) {
+                return Http::response(['pickup_id' => 'PUR-EXT-1'], 201);
+            }
+
+            return Http::response([], 404);
+        });
+    }
+
+    public function test_serviceability_and_commission_quote_use_documented_read_endpoints(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => false]);
+        $quote = app(BookingService::class)->quote($agent, $this->data());
+        $this->assertSame(['base_paise' => 10000, 'margin_paise' => 5000, 'total_paise' => 15000], $quote);
+        $this->assertSame(3, Http::recorded()->count());
+    }
+
+    public function test_confirmed_booking_debits_once_and_keeps_security_reserve(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB123']]]);
+        $booking = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame('booked', $booking->status);
+        $this->assertSame('AWB123', $booking->tracking_number);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $this->assertSame(65000, app(WalletService::class)->available($agent->wallet->fresh()));
+        app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame(1, Shipment::count());
+        $this->assertSame(4, WalletTransaction::count());
+        Http::assertSentCount(4);
+    }
+
+    public function test_uncertain_response_keeps_hold_until_confirmed_failure_releases_it(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => false, 'rmk' => 'Package might be saved']);
+        $booking = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame('needs_reconciliation', $booking->status);
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(65000, app(WalletService::class)->available($agent->wallet->fresh()));
+        app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame(1, Shipment::count());
+        app(BookingService::class)->settle($booking, 'failed');
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(80000, app(WalletService::class)->available($agent->wallet->fresh()));
+        $this->assertSame(100000, (int) $agent->wallet->fresh()->balance_paise);
+    }
+
+    public function test_admin_confirmation_of_uncertain_booking_debits_once(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => false, 'rmk' => 'Package might be saved']);
+        $booking = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        app(BookingService::class)->settle($booking, 'booked', 'AWB-RECONCILED');
+        app(BookingService::class)->settle($booking, 'booked', 'AWB-RECONCILED');
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(4, WalletTransaction::count());
+    }
+
+    public function test_unserviceable_or_insufficient_wallet_never_manifests(): void
+    {
+        [$agent] = $this->setupCourier();
+        Http::fake(['*/pin-codes/*' => Http::response(['delivery_codes' => []])]);
+        try {
+            app(BookingService::class)->book($agent, $this->data());
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame(0, Shipment::count());
+        }
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+    }
+
+    public function test_insufficient_balance_blocks_manifestation_without_a_hold(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'NOPE']]]);
+        app(WalletService::class)->apply($agent->wallet, 'debit', 75000, 'prior-booking');
+        try {
+            app(BookingService::class)->book($agent, $this->data());
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame(0, Shipment::count());
+        }
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        Http::assertSentCount(3);
+    }
+
+    public function test_pickup_registration_and_duplicate_request_controls(): void
+    {
+        [$agent,$provider,$location] = $this->setupCourier();
+        $this->fakeCourier(['success' => false]);
+        $location->update(['status' => 'failed', 'external_id' => null]);
+        $registered = app(PickupLocationService::class)->register($location);
+        $this->assertSame('registered', $registered->status);
+        $this->assertSame('PI-'.$agent->id, $registered->external_id);
+        $data = ['requested_date' => now()->addDay()->toDateString(), 'requested_time' => '10:00', 'package_count' => 2];
+        $pickup = app(PickupRequestService::class)->request($agent, $data);
+        $this->assertSame('scheduled', $pickup->status);
+        $this->assertSame('PUR-EXT-1', $pickup->external_id);
+        try {
+            app(PickupRequestService::class)->request($agent, $data);
+            $this->fail();
+        } catch (ValidationException $e) {
+            $this->assertSame(1, PickupRequest::count());
+        }
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $this->actingAs($admin)->post(route('admin.pickup-requests.resolve', $pickup), ['status' => 'completed'])->assertRedirect();
+        $this->assertNull($pickup->fresh()->active_key);
+        app(PickupRequestService::class)->request($agent, $data);
+        $this->assertSame(2, PickupRequest::count());
+    }
+
+    public function test_agent_cannot_resolve_uncertain_booking_and_admin_can(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => false, 'rmk' => 'Package might be saved']);
+        $booking = app(BookingService::class)->book($agent, $this->data());
+        $this->actingAs($agent)->post(route('admin.parcels.reconcile', $booking), ['outcome' => 'failed'])->assertForbidden();
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $this->actingAs($admin)->post(route('admin.parcels.reconcile', $booking), ['outcome' => 'failed'])->assertRedirect();
+        $this->assertSame('failed', $booking->fresh()->status);
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+    }
+
+    public function test_mutations_are_disabled_without_explicit_flag(): void
+    {
+        [$agent] = $this->setupCourier();
+        config()->set('services.delhivery.mutations_enabled', false);
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'x']]]);
+        $this->expectException(ValidationException::class);
+        app(BookingService::class)->book($agent, $this->data());
+    }
+}

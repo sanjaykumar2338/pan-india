@@ -10,6 +10,8 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Models\WalletTransaction;
+use App\Services\Courier\CourierManager;
+use App\Services\Courier\PickupLocationService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,8 +24,8 @@ class AdminController extends Controller
     {
         $stats = ['total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
             'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(),
-            'today_bookings' => Shipment::whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
-            'revenue_paise' => Shipment::whereNotNull('commission_paise')->sum('commission_paise'), 'commission_paise' => Shipment::sum('commission_paise')];
+            'today_bookings' => Shipment::where('status', 'booked')->whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
+            'revenue_paise' => Shipment::where('status', 'booked')->sum('commission_paise'), 'commission_paise' => Shipment::where('status', 'booked')->sum('commission_paise')];
 
         return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise')]);
     }
@@ -57,9 +59,23 @@ class AdminController extends Controller
             $agent->update($data);
             if ($data['status'] === 'active') {
                 app(WalletService::class)->ensure($agent->fresh());
+                $delhivery = CourierProvider::where('code', 'delhivery')->first();
+                if ($delhivery) {
+                    app(PickupLocationService::class)->ensure($agent->fresh(), $delhivery);
+                }
             }
             AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'agent.status_changed', 'subject_type' => User::class, 'subject_id' => $agent->id, 'metadata' => ['from' => $old, 'to' => $data['status']]]);
         });
+
+        if ($data['status'] === 'active') {
+            $provider = CourierProvider::where('code', 'delhivery')->first();
+            if ($provider?->enabled && $provider->api_token && app(CourierManager::class)->provider('delhivery')->supportsLiveBooking()) {
+                $location = app(PickupLocationService::class)->ensure($agent->fresh(), $provider);
+                if (in_array($location->status, ['not_registered', 'failed'], true)) {
+                    app(PickupLocationService::class)->register($location);
+                }
+            }
+        }
 
         return back()->with('status', 'Agent status updated.');
     }

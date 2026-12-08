@@ -30,13 +30,13 @@ Replace demo passwords or omit demo seeding outside local development. Configure
 - Provider API tokens use Laravel's encrypted cast and require a stable `APP_KEY`. Do not rotate the key without re-encrypting stored values.
 - All monetary database columns are integer paise; commission percentages use basis points.
 
-## Phase 1 boundaries
+## Current boundaries
 
-Delhivery One is configured as the default provider through `CourierProviderInterface` and `CourierManager`. Live booking, pickup registration, payment processing, wallet deductions, labels, manifests, and external API status checks await official documentation, credentials, and subsequent phases. Their navigation items currently show clear availability messages.
+Delhivery label printing and inward/outward management remain placeholders. External courier mutations are disabled by default.
 
 ## Verification
 
-Run `php artisan test`. The feature tests cover registration and KYC storage, admin approval and suspension, role and data isolation, encrypted credential masking, login and logout, and dashboard navigation.
+Run `php artisan test`. The feature tests cover registration and KYC storage, role isolation, wallets and payments, mocked Delhivery serviceability and pricing, booking settlement and reconciliation, pickup registration and duplicate prevention.
 
 ## Wallet recharges and commission (Phase 2)
 
@@ -44,4 +44,12 @@ Run `php artisan migrate --force` after deployment. Approved agents receive a wa
 
 Set `RAZORPAY_MODE=test`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` in the server environment to enable test recharges. Configure the Razorpay webhook URL as `https://YOUR-DOMAIN/webhooks/razorpay` with `payment.captured` and `payment.failed` events. Keep the webhook secret distinct from the API key secret. Payment capture is required before wallet credit; checkout callbacks also fetch the payment from Razorpay before credit. To allow live mode, supply live keys, set `RAZORPAY_MODE=live`, and explicitly set `RAZORPAY_LIVE_ENABLED=true`. Never put secrets in `VITE_` variables.
 
-The Super Admin can set a fixed paise margin or a percentage in basis points on the Courier APIs page, and preview a booking charge on Commission settings. Delhivery master wallet balances are manually recorded. A balance below the configured threshold sends an admin email and appears as a recorded balance on the dashboard; automatic synchronization is disabled until Delhivery confirms an appropriate API capability. No live booking, label, or pickup API integration is enabled here.
+The Super Admin can set a fixed paise margin or a percentage in basis points on the Courier APIs page, and preview a booking charge on Commission settings. Delhivery master wallet balances are manually recorded. A balance below the configured threshold sends an admin email and appears as a recorded balance on the dashboard; automatic synchronization is disabled until Delhivery confirms an appropriate API capability. Courier mutation calls remain disabled by default; label printing is outside this phase.
+
+## Delhivery One B2C integration (Phase 3)
+
+This implementation follows Delhivery's [B2C developer portal](https://one.delhivery.com/developer-portal/documents/b2c/) and [Express API reference](https://delhivery-express-api-doc.readme.io/reference/7-steps-of-integration). Configure the existing encrypted provider API token, the exact Delhivery client account name, environment and enabled setting in Courier APIs. Read-only pincode and estimated rate lookups use the documented endpoints. The rate endpoint accepts weight and pincodes; Delhivery's [official FAQ](https://one.delhivery.com/developer-portal/document/b2c/detail/faq) says staging may return zero because charges are not stored there. A zero rate blocks booking rather than inventing a test price. Submitted dimensions are stored and sent on manifestation but do not alter the displayed estimate. Actual courier charges may differ.
+
+`DELHIVERY_MUTATIONS_ENABLED=false` is the default. Leave it disabled until sandbox credentials are validated and an operator explicitly authorizes external warehouse, shipment and pickup calls. Tests mock every Delhivery response. When enabled, approval can start warehouse registration; admins can retry confirmed failed registrations. Uncertain warehouse, booking and pickup outcomes require manual verification in Delhivery One. In particular, an uncertain shipment retains its wallet hold and is never sent again automatically. Admins resolve it as booked with a confirmed AWB or failed only after confirming no shipment exists. Admins close completed pickups to allow a new request from the same shop.
+
+No officially documented B2C master wallet balance API was established during this phase, so automatic synchronization remains disabled. The manually recorded balance and existing ₹2,000 threshold alert remain available.

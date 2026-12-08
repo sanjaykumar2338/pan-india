@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\CourierPickupLocation;
+use App\Models\CourierProvider;
+use App\Models\PickupRequest;
+use App\Services\Courier\BookingService;
+use App\Services\Courier\CourierManager;
+use App\Services\Courier\PickupLocationService;
+use App\Services\Courier\PickupRequestService;
+use App\Services\Wallet\WalletService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+
+class DelhiveryController extends Controller
+{
+    private function bookingRules(): array
+    {
+        return [
+            'destination_pincode' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000',
+            'length_cm' => 'required|integer|min:1|max:200', 'width_cm' => 'required|integer|min:1|max:200', 'height_cm' => 'required|integer|min:1|max:200'];
+    }
+
+    public function form(Request $request, CourierManager $manager, WalletService $wallets, PickupLocationService $locations)
+    {
+        $provider = CourierProvider::where('code', 'delhivery')->first();
+        $pickup = $provider ? $locations->ensure($request->user(), $provider) : null;
+
+        return view('agent.book-parcel', ['pickup' => $pickup, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
+    }
+
+    public function quote(Request $request, BookingService $bookings)
+    {
+        $data = $request->validate($this->bookingRules());
+        $quote = $bookings->quote($request->user(), $data);
+
+        return back()->withInput()->with('quote', $quote);
+    }
+
+    public function book(Request $request, BookingService $bookings)
+    {
+        $data = $request->validate($this->bookingRules() + [
+            'idempotency_key' => 'required|uuid', 'sender_name' => 'required|string|max:100', 'sender_mobile' => 'required|regex:/^[6-9][0-9]{9}$/',
+            'recipient_name' => 'required|string|max:100', 'recipient_mobile' => 'required|regex:/^[6-9][0-9]{9}$/', 'destination_address' => 'required|string|max:500',
+            'seller_gst_tin' => 'required|string|max:20', 'hsn_code' => 'required|string|max:20', 'invoice_reference' => 'required|string|max:100', 'product_description' => 'required|string|max:200', 'package_value_rupees' => 'required|integer|min:1|max:50000']);
+        $shipment = $bookings->book($request->user(), $data);
+
+        return redirect()->route('agent.shipments')->with('status', 'Booking '.$shipment->reference.': '.str_replace('_', ' ', $shipment->status).'.');
+    }
+
+    public function pickupForm(Request $request)
+    {
+        $provider = CourierProvider::where('code', 'delhivery')->first();
+        $location = $provider ? CourierPickupLocation::where('user_id', $request->user()->id)->where('courier_provider_id', $provider->id)->first() : null;
+
+        return view('agent.pickup', ['location' => $location, 'requests' => PickupRequest::where('user_id', $request->user()->id)->latest()->paginate(20)]);
+    }
+
+    public function pickup(Request $request, PickupRequestService $pickups)
+    {
+        $data = $request->validate(['requested_date' => 'required|date_format:Y-m-d|after_or_equal:today|before_or_equal:+7 days', 'requested_time' => 'required|date_format:H:i', 'package_count' => 'required|integer|min:1|max:1000']);
+        $pickup = $pickups->request($request->user(), $data);
+
+        return back()->with('status', 'Pickup '.$pickup->reference.': '.str_replace('_', ' ', $pickup->status).'.');
+    }
+}
