@@ -1,0 +1,8 @@
+@extends('layouts.app') @section('title','Agent registration') @section('content')
+<h1 class="mb-1 text-xl font-semibold">Agent registration</h1><p class="mb-5 text-sm text-slate-500">Your account will be reviewed before access is enabled.</p>
+<form method="post" action="{{ route('register.store') }}" enctype="multipart/form-data" class="grid gap-4 sm:grid-cols-2">@csrf
+@foreach(['name'=>'Full name','shop_name'=>'Shop name','email'=>'Email','mobile'=>'Mobile number','city'=>'City','state'=>'State','pincode'=>'Pincode'] as $key=>$label)<div><label class="label">{{ $label }}</label><input class="field" name="{{ $key }}" value="{{ old($key) }}" {{ $key==='email'?'type=email':'' }} required></div>@endforeach
+<div class="sm:col-span-2"><label class="label">Complete shop address</label><textarea class="field" name="shop_address" required>{{ old('shop_address') }}</textarea></div>
+@foreach(['identity_proof'=>'Identity proof (PDF or image)','address_proof'=>'Address proof (PDF or image)','shop_photograph'=>'Shop photograph'] as $key=>$label)<div class="sm:col-span-2"><label class="label">{{ $label }}</label><input class="field" type="file" name="{{ $key }}" accept="{{ $key==='shop_photograph'?'image/*':'image/*,.pdf' }}" required></div>@endforeach
+<div><label class="label">Password (12+ characters)</label><input class="field" type="password" name="password" required></div><div><label class="label">Confirm password</label><input class="field" type="password" name="password_confirmation" required></div><button class="btn sm:col-span-2">Submit registration</button></form><a class="mt-5 block text-center text-sm text-blue-700" href="{{ route('login') }}">Back to sign in</a>
+@endsection

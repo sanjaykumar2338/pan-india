@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable;
+
+    protected $fillable = ['name', 'email', 'mobile', 'password', 'role', 'status'];
+
+    protected $hidden = ['password', 'remember_token'];
+
+    protected function casts(): array
+    {
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
+    }
+
+    public function profile()
+    {
+        return $this->hasOne(AgentProfile::class);
+    }
+
+    public function documents()
+    {
+        return $this->hasMany(AgentDocument::class);
+    }
+
+    public function wallet()
+    {
+        return $this->hasOne(Wallet::class);
+    }
+
+    public function shipments()
+    {
+        return $this->hasMany(Shipment::class);
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
+    public function isActiveAgent(): bool
+    {
+        return $this->role === 'agent' && $this->status === 'active';
+    }
+}

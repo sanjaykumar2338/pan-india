@@ -1,0 +1,1 @@
+@extends('layouts.app') @section('title','Reports') @section('content')<div class="card"><h1 class="text-xl font-semibold">Reports</h1><p class="mt-2 text-sm text-slate-500">Reporting exports will be available after shipment and payment integrations are configured.</p></div>@endsection

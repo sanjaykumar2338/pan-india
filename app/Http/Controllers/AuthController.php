@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\RegisterAgentRequest;
+use App\Models\AgentDocument;
+use App\Models\AgentProfile;
+use App\Models\AuditLog;
+use App\Models\User;
+use App\Models\Wallet;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+
+class AuthController extends Controller
+{
+    public function loginForm()
+    {
+        return view('auth.login');
+    }
+
+    public function login(Request $request)
+    {
+        $data = $request->validate(['email' => 'required|email', 'password' => 'required|string']);
+        if (! Auth::attempt($data, $request->boolean('remember'))) {
+            return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
+        }
+        $request->session()->regenerate();
+
+        return redirect()->intended(auth()->user()->isAdmin() ? route('admin.dashboard') : (auth()->user()->isActiveAgent() ? route('agent.dashboard') : route('agent.status')));
+    }
+
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('login');
+    }
+
+    public function registerForm()
+    {
+        return view('auth.register');
+    }
+
+    public function register(RegisterAgentRequest $request)
+    {
+        $data = $request->validated();
+        DB::transaction(function () use ($request, $data) {
+            $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'], 'password' => $data['password'], 'role' => 'agent', 'status' => 'pending']);
+            AgentProfile::create(['user_id' => $user->id, 'shop_name' => $data['shop_name'], 'shop_address' => $data['shop_address'], 'city' => $data['city'], 'state' => $data['state'], 'pincode' => $data['pincode']]);
+            Wallet::create(['user_id' => $user->id]);
+            foreach (['identity_proof', 'address_proof', 'shop_photograph'] as $type) {
+                $file = $request->file($type);
+                AgentDocument::create(['user_id' => $user->id, 'type' => $type, 'path' => $file->store('kyc/'.$user->id, 'local'), 'original_name' => $file->getClientOriginalName()]);
+            }
+            AuditLog::create(['actor_id' => $user->id, 'action' => 'agent.registered', 'subject_type' => User::class, 'subject_id' => $user->id]);
+        });
+
+        return redirect()->route('login')->with('status', 'Registration submitted. Your account is pending approval.');
+    }
+
+    public function forgotForm()
+    {
+        return view('auth.forgot');
+    }
+
+    public function forgot(Request $request)
+    {
+        $request->validate(['email' => 'required|email']);
+        $status = Password::sendResetLink($request->only('email'));
+
+        return back()->with('status', __($status));
+    }
+
+    public function resetForm(Request $request, string $token)
+    {
+        return view('auth.reset', compact('token'));
+    }
+
+    public function reset(Request $request)
+    {
+        $request->validate(['token' => 'required', 'email' => 'required|email', 'password' => 'required|min:12|confirmed']);
+        $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) {
+            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+        });
+
+        return $status === Password::PASSWORD_RESET ? redirect()->route('login')->with('status', __($status)) : back()->withErrors(['email' => __($status)]);
+    }
+}
