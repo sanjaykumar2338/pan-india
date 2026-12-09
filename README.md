@@ -58,7 +58,7 @@ This implementation follows Delhivery's [B2C developer portal](https://one.delhi
 
 `DELHIVERY_MUTATIONS_ENABLED=false` is the default. Leave it disabled until sandbox credentials are validated and an operator explicitly authorizes external warehouse, shipment and pickup calls. Tests mock every Delhivery response. When enabled, approval can start warehouse registration; admins can retry confirmed failed registrations. Uncertain warehouse, booking and pickup outcomes require manual verification in Delhivery One. In particular, an uncertain shipment retains its wallet hold and is never sent again automatically. Admins resolve it as booked with a confirmed AWB or failed only after confirming no shipment exists. Admins close completed pickups to allow a new request from the same shop.
 
-No officially documented B2C master wallet balance API was established during this phase, so automatic synchronization remains disabled. The manually recorded balance and existing ₹2,000 threshold alert remain available.
+Delhivery now documents a read-only [`get-wallet-details` MCP tool](https://help.delhivery.com/docs/delhivery-one-mcp-setup-use-cases-example), but it uses separate OAuth client credentials and account-specific MCP configuration. The supplied static B2C API token does not provide that configuration, so automatic synchronization remains disabled. The manually recorded balance and existing ₹2,000 threshold alert remain available.
 
 ## Parcel operations and documents (Phase 4)
 

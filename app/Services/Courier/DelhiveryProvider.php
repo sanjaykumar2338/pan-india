@@ -66,7 +66,7 @@ class DelhiveryProvider implements CourierProviderInterface
         }
         foreach ($delivery as $row) {
             $p = $row['postal_code'] ?? [];
-            if ((string) ($p['pin'] ?? '') === $pin && ($p['pre_paid'] ?? 'N') === 'Y') {
+            if ((string) ($p['pin'] ?? '') === $pin && ($p['pre_paid'] ?? 'N') === 'Y' && strcasecmp(trim((string) ($p['remarks'] ?? '')), 'Embargo') !== 0) {
                 return true;
             }
         }

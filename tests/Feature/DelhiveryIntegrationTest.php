@@ -76,6 +76,13 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(3, Http::recorded()->count());
     }
 
+    public function test_embargoed_pincode_is_not_treated_as_serviceable(): void
+    {
+        [, $provider] = $this->setupCourier();
+        Http::fake(['*/c/api/pin-codes/json/*' => Http::response(['delivery_codes' => [['postal_code' => ['pin' => 110001, 'pre_paid' => 'Y', 'remarks' => 'Embargo']]]])]);
+        $this->assertFalse(app(\App\Services\Courier\DelhiveryProvider::class)->serviceable($provider, '110001'));
+    }
+
     public function test_confirmed_booking_debits_once_and_keeps_security_reserve(): void
     {
         [$agent] = $this->setupCourier();
