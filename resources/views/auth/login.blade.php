@@ -1,3 +1,13 @@
-@extends('layouts.app') @section('title','Sign in') @section('content')
-<h1 class="mb-5 text-xl font-semibold">Sign in</h1><form method="post" action="{{ route('login.store') }}" class="space-y-4">@csrf<div><label class="label">Email</label><input class="field" type="email" name="email" value="{{ old('email') }}" required autofocus></div><div><label class="label">Password</label><input class="field" type="password" name="password" required></div><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="remember"> Remember me</label><button class="btn w-full">Sign in</button></form><div class="mt-5 flex justify-between text-sm"><a class="text-blue-700" href="{{ route('password.request') }}">Forgot password?</a><a class="text-blue-700" href="{{ route('register') }}">Register as agent</a></div>
+@extends('layouts.app')
+@section('title','Sign in')
+@section('content')
+<div class="auth-heading"><span class="auth-icon"><x-icon name="log-in"/></span><h1>Welcome back</h1><p>Sign in to your courier workspace.</p></div>
+<form class="form-stack" method="post" action="{{ route('login.store') }}">
+    @csrf
+    <div><label for="email" class="label">Email address</label><input id="email" class="field" type="email" name="email" autocomplete="username" value="{{ old('email') }}" placeholder="you@company.com" required autofocus></div>
+    <x-password/>
+    <div class="flex flex-wrap items-center justify-between gap-2 text-sm"><label class="flex items-center gap-2"><input type="checkbox" name="remember">Remember me</label><a class="action-link" href="{{ route('password.request') }}">Forgot password?</a></div>
+    <button class="btn w-full">Sign in <x-icon name="arrow-right"/></button>
+</form>
+<p class="auth-footer">New to the portal? <a class="action-link" href="{{ route('register') }}">Register as an agent</a></p>
 @endsection

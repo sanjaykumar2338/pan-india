@@ -1,7 +1,50 @@
-@extends('layouts.app') @section('title','Dashboard') @section('content')
-<div class="mb-6"><h1 class="text-2xl font-bold">Operations overview</h1><p class="text-sm text-slate-500">Agency and parcel activity across India</p></div>
-<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">@foreach(['Total agents'=>$stats['total_agents'],'Active agents'=>$stats['active_agents'],'Pending approvals'=>$stats['pending_agents'],'Total parcels'=>$stats['total_parcels'],'Inward parcels'=>$stats['inward_parcels'],'Outward handovers'=>$stats['outward_handovers'],"Today's bookings"=>$stats['today_bookings'],'Wallet funds held'=>'₹'.number_format($wallet_total_paise/100,2),'Verified recharges'=>'₹'.number_format($stats['wallet_collections_paise']/100,2),'Booking revenue'=>'₹'.number_format($stats['revenue_paise']/100,2),'Commission'=>'₹'.number_format($stats['commission_paise']/100,2)] as $label=>$value)<div class="card"><div class="text-sm font-medium text-slate-500">{{ $label }}</div><div class="mt-2 text-2xl font-bold text-slate-900">{{ $value }}</div></div>@endforeach</div>
-@foreach($providers as $provider)@if($provider->code==='delhivery' && $provider->recorded_master_wallet_paise!==null && $provider->recorded_master_wallet_paise < $provider->master_wallet_alert_paise)<div class="mt-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Recorded Delhivery master wallet: ₹{{ number_format($provider->recorded_master_wallet_paise/100,2) }}. Below ₹{{ number_format($provider->master_wallet_alert_paise/100,2) }} threshold. Manually recorded {{ $provider->master_wallet_recorded_at }}; verify in Delhivery One.</div>@endif @endforeach
-<div class="mt-6 grid gap-6 lg:grid-cols-2"><div class="card"><h2 class="mb-4 font-semibold">Recent transactions</h2>@forelse($recent as $transaction)<div class="flex justify-between border-t py-3 text-sm"><span>{{ $transaction->type }}</span><span>₹{{ number_format($transaction->amount_paise/100,2) }}</span></div>@empty<p class="text-sm text-slate-500">No transactions yet.</p>@endforelse</div><div class="card"><h2 class="mb-4 font-semibold">Courier API status</h2>@foreach($providers as $provider)<div class="flex justify-between border-t py-3 text-sm"><span>{{ $provider->name }}</span><span class="rounded-full bg-slate-100 px-3 py-1 text-slate-600">{{ str_replace('_',' ',ucwords($provider->connection_status,'_')) }}</span></div>@endforeach</div></div>
-<div class="mt-6 grid gap-6 lg:grid-cols-2"><div class="card"><h2 class="font-semibold">Recent inward parcels</h2>@forelse($recentInward as $parcel)<p class="border-t py-2 text-sm">{{ $parcel->user->name }} · {{ $parcel->awb }} · {{ str_replace('_',' ',$parcel->status) }}</p>@empty<p class="text-sm text-slate-500">No inward parcels yet.</p>@endforelse</div><div class="card"><h2 class="font-semibold">Recent handovers</h2>@forelse($recentHandovers as $handover)<p class="border-t py-2 text-sm">{{ $handover->user->name }} · {{ $handover->awb }} · {{ $handover->handed_at->format('d M Y H:i') }}</p>@empty<p class="text-sm text-slate-500">No handovers yet.</p>@endforelse</div></div>
+@extends('layouts.app')
+@section('title','Overview')
+@section('content')
+@php
+    $money = fn ($paise) => '₹'.number_format($paise/100,2);
+    $metrics = [
+        ['Total parcels', $stats['total_parcels'], 'package','blue'],
+        ['Active agents', $stats['active_agents'], 'users-round','teal'],
+        ['Pending approvals', $stats['pending_agents'], 'badge-check','amber'],
+        ['Wallet balances', $money($wallet_total_paise), 'wallet','violet'],
+    ];
+    $actions = [
+        ['Review pending KYC','admin.agents','badge-check',['status'=>'pending']],
+        ['View parcel register','admin.parcels','boxes',[]],
+        ['Manage pickup requests','admin.pickup-requests','calendar-clock',[]],
+        ['View transactions','admin.transactions','arrow-left-right',[]],
+    ];
+@endphp
+@include('shared.dashboard-overview', ['heading'=>'Operations overview','description'=>'Shipment activity, agent approvals and finances across your network.','prefix'=>'admin'])
+@foreach($providers as $provider)
+    @if($provider->code==='delhivery' && $provider->recorded_master_wallet_paise!==null && $provider->recorded_master_wallet_paise < $provider->master_wallet_alert_paise)
+        <div class="notice notice-warning"><x-icon name="circle-alert"/><p>Delhivery master wallet balance of {{ $money($provider->recorded_master_wallet_paise) }} is below the {{ $money($provider->master_wallet_alert_paise) }} threshold. Last recorded {{ $provider->master_wallet_recorded_at }}. Verify the balance in Delhivery One.</p></div>
+    @endif
+@endforeach
+<div class="dashboard-pair">
+    <section class="card"><h2>Network summary</h2>
+        @foreach(['Total agents'=>$stats['total_agents'],"Today's bookings"=>$stats['today_bookings'],'Inward parcels'=>$stats['inward_parcels'],'Outward handovers'=>$stats['outward_handovers']] as $label=>$value)
+            <div class="summary-row"><span>{{ $label }}</span><strong>{{ number_format($value) }}</strong></div>
+        @endforeach
+    </section>
+    <section class="card"><h2>Financial summary</h2>
+        @foreach(['Completed recharges'=>$stats['wallet_collections_paise'],'Booking revenue'=>$stats['revenue_paise'],'Commission earned'=>$stats['commission_paise']] as $label=>$value)
+            <div class="summary-row"><span>{{ $label }}</span><strong>{{ $money($value) }}</strong></div>
+        @endforeach
+    </section>
+</div>
+<div class="dashboard-pair">
+    <section class="card"><h2>Recent transactions</h2>
+        @forelse($recent as $transaction)
+            <div class="activity-row"><div><strong>{{ ucfirst(str_replace('_',' ',$transaction->type)) }}</strong><small>{{ $transaction->created_at->format('d M, H:i') }}</small></div><strong>{{ $money($transaction->amount_paise) }}</strong></div>
+        @empty<x-empty-state icon="wallet">Wallet transactions will appear here.</x-empty-state>@endforelse
+    </section>
+    <section class="card"><h2>Courier API status</h2>
+        @forelse($providers as $provider)
+            <div class="activity-row"><strong>{{ $provider->name }}</strong><x-status :value="$provider->connection_status"/></div>
+        @empty<x-empty-state icon="cable">No courier connection configured.</x-empty-state>@endforelse
+    </section>
+</div>
+@include('shared.dashboard-parcels', ['admin'=>true])
 @endsection

@@ -1,2 +1,28 @@
-@extends('layouts.app') @section('title','Courier APIs') @section('content')<h1 class="mb-5 text-2xl font-bold">Courier APIs & commission</h1>@foreach($providers as $provider)<form method="post" action="{{ route('admin.provider.update',$provider) }}" class="card mb-5 grid gap-4 sm:grid-cols-2">@csrf @method('PUT')<div class="sm:col-span-2 flex justify-between"><div><h2 class="font-semibold">{{ $provider->name }}</h2><p class="text-sm text-slate-500">Connection: {{ str_replace('_',' ',$provider->connection_status) }}</p></div><span class="text-sm text-slate-500">{{ $provider->code }}</span></div><div><label class="label">Delhivery client account name</label><input class="field" name="client_name" value="{{ $provider->client_name }}" placeholder="Exact name supplied by Delhivery"></div><div><label class="label">Provider name</label><input class="field" name="name" value="{{ $provider->name }}" required></div><div><label class="label">Environment</label><select class="field" name="environment"><option value="sandbox" @selected($provider->environment==='sandbox')>Sandbox</option><option value="production" @selected($provider->environment==='production')>Production</option></select></div><div class="sm:col-span-2"><label class="label">API token</label><input class="field" name="api_token" type="password" autocomplete="new-password" placeholder="{{ $provider->api_token ? 'Stored token: •••••••• (leave blank to keep)' : 'No token stored' }}"><p class="mt-1 text-xs text-slate-500">Credentials are encrypted and never displayed after saving.</p></div><div><label class="label">Commission type</label><select class="field" name="type"><option value="fixed" @selected($provider->commission?->type==='fixed')>Fixed</option><option value="percentage" @selected($provider->commission?->type==='percentage')>Percentage</option></select></div><div><label class="label">Fixed commission (paise)</label><input class="field" type="number" min="0" name="fixed_paise" value="{{ $provider->commission?->fixed_paise??0 }}"></div><div><label class="label">Percentage (basis points; 100 = 1%)</label><input class="field" type="number" min="0" max="10000" name="percentage_basis_points" value="{{ $provider->commission?->percentage_basis_points??0 }}"></div><div><label class="label">Master wallet alert threshold (paise)</label><input class="field" type="number" min="0" name="master_wallet_alert_paise" value="{{ $provider->master_wallet_alert_paise }}"></div><div><label class="label">Manually recorded master wallet balance (paise)</label><input class="field" type="number" min="0" name="recorded_master_wallet_paise" value="{{ $provider->recorded_master_wallet_paise }}"><p class="text-xs text-slate-500">Manual record only. Last recorded: {{ $provider->master_wallet_recorded_at ?? 'never' }}. Automatic synchronization is disabled.</p></div><label class="flex items-center gap-2 text-sm"><input type="checkbox" name="enabled" value="1" @checked($provider->enabled)> Provider enabled</label><div class="sm:col-span-2"><button class="btn">Save settings</button></div></form>@endforeach
+@extends('layouts.app')
+@section('title','Courier APIs')
+@section('content')
+<h1 class="mb-5">Courier APIs</h1>
+@foreach($providers as $provider)
+<form method="post" action="{{ route('admin.provider.update',$provider) }}" data-confirm="Save this courier configuration and commission schedule?" class="card mb-5 max-w-4xl space-y-6">
+    @csrf @method('PUT')
+    <div class="section-line"><h2>{{ $provider->name }}</h2><x-status :value="$provider->connection_status"/></div>
+    <div class="grid gap-4 sm:grid-cols-2">
+        <label>Client account name<input class="field" name="client_name" value="{{ old('client_name',$provider->client_name) }}" placeholder="Exact name supplied by Delhivery"></label>
+        <label>Provider name<input class="field" name="name" value="{{ old('name',$provider->name) }}" required></label>
+        <label>Environment<select class="field" name="environment">@foreach(['sandbox'=>'Sandbox','production'=>'Production'] as $key=>$name)<option value="{{ $key }}" @selected(old('environment',$provider->environment)===$key)>{{ $name }}</option>@endforeach</select></label>
+        <label>API token<input class="field" name="api_token" type="password" autocomplete="new-password" placeholder="{{ $provider->api_token ? 'Stored token · leave blank to keep' : 'No token stored' }}"></label>
+    </div>
+    <fieldset><legend>Commission</legend><div class="grid gap-4 sm:grid-cols-3">
+        <label>Commission type<select class="field" name="type">@foreach(['fixed'=>'Fixed','percentage'=>'Percentage'] as $key=>$name)<option value="{{ $key }}" @selected(old('type',$provider->commission?->type)===$key)>{{ $name }}</option>@endforeach</select></label>
+        <x-amount name="fixed_rupees" label="Fixed commission" :value="$provider->commission?->fixed_paise??0"/>
+        <x-amount name="commission_percent" label="Percentage commission" unit="%" max="100" :value="$provider->commission?->percentage_basis_points??0"/>
+    </div></fieldset>
+    <fieldset><legend>Master wallet</legend><div class="grid gap-4 sm:grid-cols-2">
+        <x-amount name="master_wallet_alert_rupees" label="Low balance threshold" :value="$provider->master_wallet_alert_paise"/>
+        <x-amount name="recorded_master_wallet_rupees" label="Manually recorded balance" :optional="true" :value="$provider->recorded_master_wallet_paise"/>
+    </div><p class="mt-2 text-xs text-slate-500">Manual record only. Last recorded {{ $provider->master_wallet_recorded_at ?? 'never' }}.</p></fieldset>
+    <label class="flex items-center gap-2"><input type="checkbox" name="enabled" value="1" @checked(old('name') !== null ? old('enabled') : $provider->enabled)>Provider enabled</label>
+    <button class="btn">Save settings</button>
+</form>
+@endforeach
 @endsection

@@ -1,0 +1,5 @@
+DM Sans is distributed under the SIL Open Font License. See dm-sans-OFL.txt.
+Interface icons are from Lucide. See lucide-LICENSE.txt.
+Container yard photograph: https://www.pexels.com/photo/906494/
+Warehouse photograph: https://www.pexels.com/photo/4481326/
+Photography license: https://www.pexels.com/license/

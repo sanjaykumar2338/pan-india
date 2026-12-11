@@ -1,0 +1,10 @@
+@props(['value'])
+@php
+    $tone = match($value) {
+        'active','registered','scheduled','completed','booked','delivered','connected','collected','handed_over' => 'green',
+        'pending','reserved','needs_reconciliation','disputed','not_registered' => 'amber',
+        'failed','rejected','suspended','cancelled','returned' => 'red',
+        default => 'slate',
+    };
+@endphp
+<span class="status-badge {{ $tone }}">{{ ucfirst(str_replace('_',' ',$value ?? 'Unknown')) }}</span>

@@ -9,17 +9,18 @@ use App\Models\PickupRequest;
 use App\Models\Shipment;
 use App\Models\WalletTransaction;
 use App\Services\Payments\RazorpayService;
+use App\Services\Reporting\DashboardActivity;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\Request;
 
 class AgentController extends Controller
 {
-    public function dashboard(Request $request, WalletService $wallets)
+    public function dashboard(Request $request, WalletService $wallets, DashboardActivity $activity)
     {
         $user = $request->user();
         $wallet = $wallets->ensure($user);
 
-        return view('agent.dashboard', ['wallet' => $wallet, 'availablePaise' => $wallets->available($wallet), 'reservePaise' => $wallets->reservePaise(), 'stats' => ['total' => Shipment::where('user_id', $user->id)->count(),
+        return view('agent.dashboard', ['series' => $activity->series($user->id), 'wallet' => $wallet, 'availablePaise' => $wallets->available($wallet), 'reservePaise' => $wallets->reservePaise(), 'stats' => ['total' => Shipment::where('user_id', $user->id)->count(),
             'inward' => InwardParcel::where('user_id', $user->id)->count(),
             'outward' => ParcelHandover::where('user_id', $user->id)->count(),
             'pickups' => PickupRequest::where('user_id', $user->id)->whereIn('status', ['pending', 'scheduled'])->count()],

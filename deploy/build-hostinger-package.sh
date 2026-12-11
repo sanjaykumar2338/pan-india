@@ -37,7 +37,9 @@ composer check-platform-reqs --working-dir="$private_dir" --no-dev
 # Verify production flags without caching local configuration values.
 APP_ENV=production APP_DEBUG=false php -r 'require $argv[1]; $app=require $argv[2]; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if (config("app.debug") !== false || config("app.env") !== "production" || config("services.razorpay.live_enabled") || config("services.delhivery.mutations_enabled")) exit(1);' "$private_dir/vendor/autoload.php" "$private_dir/bootstrap/app.php"
 
-(cd "$stage_dir" && zip -q -r "$archive" pan-india-hostinger)
-php "$repo_dir/deploy/verify-package.php" "$archive"
+# Build from scratch so obsolete versioned assets never survive a refresh.
+(cd "$stage_dir" && zip -q -r package.zip pan-india-hostinger)
+php "$repo_dir/deploy/verify-package.php" "$stage_dir/package.zip"
+mv "$stage_dir/package.zip" "$archive"
 echo "Package: $archive"
 shasum -a 256 "$archive"

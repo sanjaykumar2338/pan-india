@@ -1,1 +1,17 @@
-@extends('layouts.app') @section('title','Profile') @section('content')<h1 class="mb-5 text-2xl font-bold">Profile</h1><div class="card max-w-2xl space-y-3">@foreach(['Name'=>$agent->name,'Email'=>$agent->email,'Mobile'=>$agent->mobile,'Shop'=>$agent->profile?->shop_name,'Address'=>$agent->profile?->shop_address,'City'=>$agent->profile?->city,'State'=>$agent->profile?->state,'Pincode'=>$agent->profile?->pincode,'Status'=>ucfirst($agent->status)] as $key=>$value)<div class="border-b pb-2 text-sm"><span class="text-slate-500">{{ $key }}</span><div class="font-medium">{{ $value }}</div></div>@endforeach</div>@endsection
+@extends('layouts.app')
+@section('title','My profile')
+@section('content')
+<h1 class="mb-5">My profile</h1>
+<div class="dashboard-pair">
+    <section class="card"><div class="section-line mb-4"><h2>Contact details</h2><x-status :value="$agent->status"/></div>
+        <dl>@foreach(['Full name'=>$agent->name,'Email address'=>$agent->email,'Mobile number'=>$agent->mobile] as $label=>$value)
+            <div class="summary-row"><dt>{{ $label }}</dt><dd class="font-semibold">{{ $value }}</dd></div>
+        @endforeach</dl>
+    </section>
+    <section class="card"><h2>Shop details</h2>
+        <dl>@foreach(['Shop name'=>$agent->profile?->shop_name,'Address'=>$agent->profile?->shop_address,'City'=>$agent->profile?->city,'State'=>$agent->profile?->state,'Pincode'=>$agent->profile?->pincode] as $label=>$value)
+            <div class="summary-row"><dt>{{ $label }}</dt><dd class="font-semibold">{{ $value ?? '—' }}</dd></div>
+        @endforeach</dl>
+    </section>
+</div>
+@endsection

@@ -1,1 +1,15 @@
-@extends('layouts.app') @section('title','Settings') @section('content')<h1 class="mb-5 text-2xl font-bold">Business settings</h1><form method="post" action="{{ route('admin.settings.update') }}" class="card max-w-2xl space-y-4">@csrf @method('PUT')<div><label class="label">Application name</label><input class="field" name="app_name" value="{{ $settings['app_name']??'Courier Portal' }}" required></div><div><label class="label">Minimum wallet recharge (paise)</label><input class="field" type="number" min="50000" name="minimum_recharge_paise" value="{{ $settings['minimum_recharge_paise']??50000 }}"></div><div><label class="label">Agent security hold (paise)</label><input class="field" type="number" min="20000" name="security_hold_paise" value="{{ $settings['security_hold_paise']??20000 }}"></div><p class="text-sm text-slate-500">Currency: {{ $settings['currency']??'INR' }} · Timezone: {{ $settings['timezone']??'Asia/Kolkata' }}</p><button class="btn">Save settings</button></form>@endsection
+@extends('layouts.app')
+@section('title','Business settings')
+@section('content')
+<h1 class="mb-5">Business settings</h1>
+<form method="post" action="{{ route('admin.settings.update') }}" class="card max-w-2xl space-y-5">
+    @csrf @method('PUT')
+    <label class="block">Application name<input class="field" name="app_name" value="{{ old('app_name',$settings['app_name']??'Courier Portal') }}" required></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+        <x-amount name="minimum_recharge_rupees" label="Minimum wallet recharge" min="500" :value="$settings['minimum_recharge_paise']??50000"/>
+        <x-amount name="security_hold_rupees" label="Agent security hold" min="200" :value="$settings['security_hold_paise']??20000"/>
+    </div>
+    <p class="text-sm text-slate-500">{{ $settings['currency']??'INR' }} · {{ $settings['timezone']??'Asia/Kolkata' }}</p>
+    <button class="btn">Save settings</button>
+</form>
+@endsection

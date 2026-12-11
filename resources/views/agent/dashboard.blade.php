@@ -1,7 +1,34 @@
-@extends('layouts.app') @section('title','Dashboard') @section('content')
-<div class="mb-6"><h1 class="text-2xl font-bold">Welcome, {{ auth()->user()->name }}</h1><p class="text-sm text-slate-500">Your courier workspace</p></div>
-<div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">@foreach(['Total wallet balance'=>'₹'.number_format(($wallet?->balance_paise??0)/100,2),'Available balance'=>'₹'.number_format($availablePaise/100,2),'Security hold balance'=>'₹'.number_format((min($wallet->balance_paise,$reservePaise)+$wallet->security_hold_paise)/100,2),'Total bookings'=>$stats['total'],'Inward parcels'=>$stats['inward'],'Outward parcels'=>$stats['outward'],'Pending pickups'=>$stats['pickups']] as $label=>$value)<div class="card"><div class="text-sm text-slate-500">{{ $label }}</div><div class="mt-2 text-2xl font-bold">{{ $value }}</div></div>@endforeach</div>
-@if($availablePaise===0)<p class="mt-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Insufficient available balance. <a class="underline" href="{{ route('agent.wallet') }}">Recharge wallet</a> to use future booking services.</p>@endif
-<div class="card mt-6"><h2 class="mb-4 font-semibold">Recent shipments</h2>@forelse($shipments as $shipment)<div class="flex justify-between border-t py-3 text-sm"><span>{{ $shipment->reference }}</span><span>{{ ucfirst($shipment->status) }}</span></div>@empty<p class="text-sm text-slate-500">No shipments yet.</p>@endforelse</div>
-<div class="mt-6 grid gap-6 lg:grid-cols-2"><div class="card"><h2 class="font-semibold">Recent inward parcels</h2>@forelse($recentInward as $parcel)<p class="border-t py-2 text-sm">{{ $parcel->awb }} · {{ $parcel->receiver_name }} · {{ str_replace('_',' ',$parcel->status) }}</p>@empty<p class="text-sm text-slate-500">No inward parcels yet.</p>@endforelse</div><div class="card"><h2 class="font-semibold">Recent courier handovers</h2>@forelse($recentHandovers as $handover)<p class="border-t py-2 text-sm">{{ $handover->awb }} · {{ $handover->handed_at->format('d M Y H:i') }}</p>@empty<p class="text-sm text-slate-500">No handovers yet.</p>@endforelse</div></div>
+@extends('layouts.app')
+@section('title','Overview')
+@section('content')
+@php
+    $money = fn ($paise) => '₹'.number_format($paise/100,2);
+    $metrics = [
+        ['Available balance',$money($availablePaise),'wallet','blue'],
+        ['Total bookings',$stats['total'],'package','teal'],
+        ['Pending pickups',$stats['pickups'],'calendar-clock','amber'],
+        ['Total wallet balance',$money($wallet->balance_paise),'banknote','violet'],
+    ];
+    $actions = [
+        ['Book a parcel','agent.book-parcel','package-plus',[]], ['Receive a parcel','agent.inward','log-in',[]],
+        ['Request a pickup','agent.pickup-request','truck',[]], ['Manage wallet','agent.wallet','wallet',[]],
+    ];
+@endphp
+@include('shared.dashboard-overview', ['heading'=>'Agent overview','description'=>'Welcome back, '.auth()->user()->name.'.','prefix'=>'agent'])
+@if($availablePaise===0)
+    <div class="notice notice-warning"><x-icon name="circle-alert"/><p>Your available balance is zero. <a href="{{ route('agent.wallet') }}">Recharge your wallet</a> to book a parcel.</p></div>
+@endif
+<div class="dashboard-pair">
+    <section class="card"><h2>Recent shipments</h2>
+        @forelse($shipments as $shipment)
+            <div class="activity-row"><div><strong>{{ $shipment->reference }}</strong><small>{{ $shipment->created_at->format('d M, H:i') }}</small></div><x-status :value="$shipment->status"/></div>
+        @empty<x-empty-state icon="package-open">Your shipments will appear here after booking.</x-empty-state>@endforelse
+    </section>
+    <section class="card"><h2>Workspace summary</h2>
+        @foreach(['Inward parcels'=>$stats['inward'],'Outward handovers'=>$stats['outward'],'Security hold'=>$money(min($wallet->balance_paise,$reservePaise)+$wallet->security_hold_paise)] as $label=>$value)
+            <div class="summary-row"><span>{{ $label }}</span><strong>{{ $value }}</strong></div>
+        @endforeach
+    </section>
+</div>
+@include('shared.dashboard-parcels', ['admin'=>false])
 @endsection

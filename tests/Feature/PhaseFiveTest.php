@@ -21,18 +21,18 @@ class PhaseFiveTest extends TestCase
         $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
         $other = User::factory()->create(['role' => 'agent', 'status' => 'active']);
         foreach ([$agent, $other] as $user) {
-            $shipment = Shipment::create(['user_id' => $user->id, 'reference' => 'B'.$user->id, 'direction' => 'outward', 'status' => 'booked', 'recipient_name' => 'Customer', 'base_rate_paise' => 10000, 'commission_paise' => 2000, 'quoted_amount_paise' => 12000, 'retail_charge_paise' => 15000]);
+            $shipment = Shipment::create(['user_id' => $user->id, 'reference' => 'BOOKING-REPORT-'.$user->id, 'direction' => 'outward', 'status' => 'booked', 'recipient_name' => 'Customer', 'base_rate_paise' => 10000, 'commission_paise' => 2000, 'quoted_amount_paise' => 12000, 'retail_charge_paise' => 15000]);
             $shipment->events()->create(['status' => 'booked', 'occurred_at' => now()]);
             PaymentTransaction::create(['user_id' => $user->id, 'reference' => 'P'.$user->id, 'status' => 'completed', 'amount_paise' => 50000, 'method' => 'razorpay']);
         }
         Shipment::create(['user_id' => $agent->id, 'reference' => 'UNCONFIRMED', 'direction' => 'outward', 'status' => 'reserved', 'recipient_name' => 'Customer', 'base_rate_paise' => 99999, 'commission_paise' => 99999, 'quoted_amount_paise' => 99999]);
         PaymentTransaction::create(['user_id' => $agent->id, 'reference' => 'PENDING', 'status' => 'pending', 'amount_paise' => 90000, 'method' => 'razorpay']);
-        $this->actingAs($agent)->get(route('agent.reports'))->assertOk()->assertSee('B'.$agent->id)->assertDontSee('B'.$other->id)->assertDontSee('UNCONFIRMED')->assertDontSee('PENDING');
+        $this->actingAs($agent)->get(route('agent.reports'))->assertOk()->assertSee('BOOKING-REPORT-'.$agent->id)->assertDontSee('BOOKING-REPORT-'.$other->id)->assertDontSee('UNCONFIRMED')->assertDontSee('PENDING');
         $csv = $this->get(route('agent.reports.export', ['format' => 'csv', 'agent_id' => $other->id]))->assertOk()->streamedContent();
-        $this->assertStringContainsString('B'.$agent->id, $csv);
-        $this->assertStringNotContainsString('B'.$other->id, $csv);
+        $this->assertStringContainsString('BOOKING-REPORT-'.$agent->id, $csv);
+        $this->assertStringNotContainsString('BOOKING-REPORT-'.$other->id, $csv);
         $this->get(route('admin.reports'))->assertForbidden();
-        $this->actingAs($admin)->get(route('admin.reports', ['agent_id' => $agent->id]))->assertOk()->assertSee('B'.$agent->id)->assertDontSee('B'.$other->id);
+        $this->actingAs($admin)->get(route('admin.reports', ['agent_id' => $agent->id]))->assertOk()->assertSee('BOOKING-REPORT-'.$agent->id)->assertDontSee('BOOKING-REPORT-'.$other->id);
         $this->get(route('admin.reports.export', ['format' => 'pdf']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 

@@ -14,6 +14,7 @@ use App\Models\Wallet;
 use App\Models\WalletTransaction;
 use App\Services\Courier\CourierManager;
 use App\Services\Courier\PickupLocationService;
+use App\Services\Reporting\DashboardActivity;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,14 +23,14 @@ use Illuminate\Support\Facades\Storage;
 
 class AdminController extends Controller
 {
-    public function dashboard()
+    public function dashboard(DashboardActivity $activity)
     {
         $stats = ['total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
             'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(), 'inward_parcels' => InwardParcel::count(), 'outward_handovers' => ParcelHandover::count(),
             'today_bookings' => Shipment::where('status', 'booked')->whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
-            'revenue_paise' => Shipment::where('status', 'booked')->sum('commission_paise'), 'commission_paise' => Shipment::where('status', 'booked')->sum('commission_paise')];
+            'revenue_paise' => Shipment::where('status', 'booked')->sum('quoted_amount_paise'), 'commission_paise' => Shipment::where('status', 'booked')->sum('commission_paise')];
 
-        return view('admin.dashboard', ['stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise'), 'recentInward' => InwardParcel::with('user')->latest()->limit(5)->get(), 'recentHandovers' => ParcelHandover::with('user')->latest()->limit(5)->get()]);
+        return view('admin.dashboard', ['series' => $activity->series(), 'stats' => $stats, 'recent' => WalletTransaction::latest()->limit(5)->get(), 'providers' => CourierProvider::all(), 'wallet_total_paise' => Wallet::sum('balance_paise'), 'recentInward' => InwardParcel::with('user')->latest()->limit(5)->get(), 'recentHandovers' => ParcelHandover::with('user')->latest()->limit(5)->get()]);
     }
 
     public function agents(Request $request)

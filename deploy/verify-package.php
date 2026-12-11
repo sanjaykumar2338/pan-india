@@ -10,7 +10,8 @@ $root = 'pan-india-hostinger/';
 $required = [
     'app/artisan', 'app/vendor/autoload.php', 'app/vendor/laravel/framework/src/Illuminate/Foundation/Application.php',
     'app/deploy/create-admin.php', 'app/deploy/check-production.php', 'app/deploy/production.env.template', 'app/database/migrations/2026_12_08_000006_create_weight_disputes.php',
-    'public_html/index.php', 'public_html/.htaccess', 'public_html/build/manifest.json',
+    'public_html/index.php', 'public_html/.htaccess', 'public_html/build/manifest.json', 'public_html/ui/icons.svg',
+    'public_html/ui/dm-sans-OFL.txt', 'public_html/ui/lucide-LICENSE.txt',
 ];
 foreach ($required as $name) {
     if ($zip->locateName($root.$name) === false) { fwrite(STDERR, "Missing: $name\n"); exit(1); }

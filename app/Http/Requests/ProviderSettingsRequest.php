@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Support\DisplayAmount;
 use Illuminate\Foundation\Http\FormRequest;
 
 class ProviderSettingsRequest extends FormRequest
@@ -9,6 +10,14 @@ class ProviderSettingsRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()?->isAdmin() ?? false;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        DisplayAmount::read($this, 'fixed_rupees', 'fixed_paise');
+        DisplayAmount::read($this, 'commission_percent', 'percentage_basis_points', ['max:100']);
+        DisplayAmount::read($this, 'master_wallet_alert_rupees', 'master_wallet_alert_paise');
+        DisplayAmount::read($this, 'recorded_master_wallet_rupees', 'recorded_master_wallet_paise', nullable: true);
     }
 
     public function rules(): array
