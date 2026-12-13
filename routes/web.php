@@ -59,6 +59,7 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::get('/reports/recharges.csv', [AdminController::class, 'rechargesCsv'])->name('recharges.csv');
     Route::get('/courier-apis', [SettingsController::class, 'providers'])->name('providers');
     Route::put('/courier-apis/{provider}', [SettingsController::class, 'provider'])->name('provider.update');
+    Route::post('/courier-apis/{provider}/test', [SettingsController::class, 'testProvider'])->name('provider.test');
     Route::get('/settings', [SettingsController::class, 'business'])->name('settings');
     Route::put('/settings', [SettingsController::class, 'saveBusiness'])->name('settings.update');
     Route::get('/commission-settings', [SettingsController::class, 'commissions'])->name('commissions');

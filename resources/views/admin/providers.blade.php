@@ -22,7 +22,16 @@
         <x-amount name="recorded_master_wallet_rupees" label="Manually recorded balance" :optional="true" :value="$provider->recorded_master_wallet_paise"/>
     </div><p class="mt-2 text-xs text-slate-500">Manual record only. Last recorded {{ $provider->master_wallet_recorded_at ?? 'never' }}.</p></fieldset>
     <label class="flex items-center gap-2"><input type="checkbox" name="enabled" value="1" @checked(old('name') !== null ? old('enabled') : $provider->enabled)>Provider enabled</label>
-    <button class="btn">Save settings</button>
+    <div class="flex flex-wrap gap-3">
+        <button class="btn">Save settings</button>
+        @if($provider->code === 'delhivery')
+            <button class="btn-muted" type="submit" form="test-provider-{{ $provider->id }}">Test Connection</button>
+        @endif
+    </div>
 </form>
+@if($provider->code === 'delhivery')
+<form id="test-provider-{{ $provider->id }}" method="post" action="{{ route('admin.provider.test',$provider) }}" class="hidden">@csrf</form>
+<p class="mt-2 max-w-4xl text-xs text-slate-500">Test Connection performs read-only authentication, pincode serviceability, and rate checks. It never creates shipments, pickups, or warehouses.</p>
+@endif
 @endforeach
 @endsection

@@ -10,7 +10,9 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Notifications\MasterWalletLow;
 use App\Services\Commission\CommissionCalculator;
+use App\Services\Courier\DelhiveryProvider;
 use Illuminate\Http\Request;
+use Throwable;
 
 class SettingsController extends Controller
 {
@@ -27,6 +29,9 @@ class SettingsController extends Controller
         $before = $provider->only(['name', 'client_name', 'enabled', 'environment', 'master_wallet_alert_paise', 'recorded_master_wallet_paise']);
         $before['commission'] = $provider->commission?->only(['type', 'fixed_paise', 'percentage_basis_points']);
         $fields = array_filter(['client_name' => $data['client_name'] ?? null, 'name' => $data['name'], 'enabled' => $request->boolean('enabled'), 'environment' => $data['environment'], 'master_wallet_alert_paise' => $data['master_wallet_alert_paise'], 'api_token' => $data['api_token'] ?? null], fn ($v) => $v !== null);
+        if ($provider->environment !== $data['environment'] || ! empty($data['api_token'])) {
+            $fields['connection_status'] = 'not_connected';
+        }
         if (array_key_exists('recorded_master_wallet_paise', $data) && $data['recorded_master_wallet_paise'] !== null) {
             $fields['recorded_master_wallet_paise'] = $data['recorded_master_wallet_paise'];
             $fields['master_wallet_recorded_at'] = now();
@@ -41,6 +46,31 @@ class SettingsController extends Controller
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'provider.settings_updated', 'subject_type' => CourierProvider::class, 'subject_id' => $provider->id, 'metadata' => ['before' => $before, 'after' => $after, 'token_rotated' => ! empty($data['api_token'])]]);
 
         return back()->with('status', 'Provider settings saved.');
+    }
+
+    public function testProvider(CourierProvider $provider, DelhiveryProvider $delhivery)
+    {
+        if ($provider->code !== 'delhivery') {
+            abort(404);
+        }
+
+        if (! $provider->api_token) {
+            return back()->with('error', 'Connection test failed: save a Delhivery API token first.');
+        }
+
+        try {
+            $result = $delhivery->verifyConnection($provider);
+            $provider->update(['connection_status' => 'connected']);
+        } catch (Throwable $exception) {
+            $provider->update(['connection_status' => 'not_connected']);
+
+            return back()->with('error', 'Connection test failed: Delhivery did not return a valid read-only authentication, serviceability, and rate response.');
+        }
+
+        $serviceability = $result['serviceable'] ? 'serviceable' : 'not serviceable';
+        $rate = number_format($result['rate_paise'] / 100, 2);
+
+        return back()->with('status', "Delhivery connection verified. Pincode {$result['pincode']} is {$serviceability}; estimated rate for {$result['weight_grams']} g is ₹{$rate}. Live mutations remain disabled.");
     }
 
     public function commissions()

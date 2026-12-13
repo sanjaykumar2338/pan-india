@@ -83,6 +83,47 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertFalse(app(\App\Services\Courier\DelhiveryProvider::class)->serviceable($provider, '110001'));
     }
 
+    public function test_admin_can_manually_verify_delhivery_without_mutations(): void
+    {
+        [, $provider] = $this->setupCourier();
+        $provider->update(['connection_status' => 'not_connected']);
+        $this->fakeCourier(['success' => false]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.provider.test', $provider))
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertSame('connected', $provider->fresh()->connection_status);
+        $this->assertSame(2, Http::recorded()->count());
+        Http::assertSent(fn (HttpRequest $request) => str_contains($request->url(), '/pin-codes/') || str_contains($request->url(), '/invoice/charges/'));
+    }
+
+    public function test_saving_a_new_token_requires_manual_verification(): void
+    {
+        [, $provider] = $this->setupCourier();
+        $provider->update(['connection_status' => 'connected']);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+
+        $this->actingAs($admin)
+            ->put(route('admin.provider.update', $provider), [
+                'name' => $provider->name,
+                'client_name' => $provider->client_name,
+                'environment' => $provider->environment,
+                'api_token' => 'rotated-test-token',
+                'type' => 'fixed',
+                'fixed_rupees' => '50',
+                'commission_percent' => '0',
+                'master_wallet_alert_rupees' => '2000',
+                'enabled' => '1',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('not_connected', $provider->fresh()->connection_status);
+        Http::assertNothingSent();
+    }
+
     public function test_confirmed_booking_debits_once_and_keeps_security_reserve(): void
     {
         [$agent] = $this->setupCourier();

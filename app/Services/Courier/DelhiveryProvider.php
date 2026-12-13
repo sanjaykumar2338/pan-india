@@ -45,6 +45,25 @@ class DelhiveryProvider implements CourierProviderInterface
         Log::warning('Delhivery operation failed', ['operation' => $operation, 'http_status' => $status]);
     }
 
+    /**
+     * Verify the token using only the documented read-only endpoints.
+     * This deliberately does not check or enable any mutation capability.
+     */
+    public function verifyConnection(CourierProvider $provider): array
+    {
+        $origin = '110001';
+        $destination = '400001';
+        $weightGrams = 500;
+
+        return [
+            'pincode' => $destination,
+            'serviceable' => $this->serviceable($provider, $destination),
+            'rate_paise' => $this->estimate($provider, $origin, $destination, $weightGrams),
+            'origin' => $origin,
+            'weight_grams' => $weightGrams,
+        ];
+    }
+
     public function serviceable(CourierProvider $provider, string $pin): bool
     {
         if (! preg_match('/^[1-9][0-9]{5}$/', $pin)) {
