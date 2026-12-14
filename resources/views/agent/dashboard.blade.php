@@ -25,7 +25,7 @@
         @empty<x-empty-state icon="package-open">Your shipments will appear here after booking.</x-empty-state>@endforelse
     </section>
     <section class="card"><h2>Workspace summary</h2>
-        @foreach(['Inward parcels'=>$stats['inward'],'Outward handovers'=>$stats['outward'],'Security hold'=>$money(min($wallet->balance_paise,$reservePaise)+$wallet->security_hold_paise)] as $label=>$value)
+        @foreach(['Inward parcels'=>$stats['inward'],'Outward handovers'=>$stats['outward'],'Security reserve'=>$money(min($wallet->balance_paise,$reservePaise)),'Shipment holds'=>$money($wallet->security_hold_paise)] as $label=>$value)
             <div class="summary-row"><span>{{ $label }}</span><strong>{{ $value }}</strong></div>
         @endforeach
     </section>

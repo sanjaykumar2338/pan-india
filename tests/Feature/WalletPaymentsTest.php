@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AgentProfile;
 use App\Models\CommissionSetting;
 use App\Models\CourierProvider;
 use App\Models\PaymentTransaction;
@@ -119,6 +120,18 @@ class WalletPaymentsTest extends TestCase
         $this->post(route('agent.wallet.callback'), $data)->assertRedirect(route('agent.wallet'));
         $this->post(route('agent.wallet.callback'), $data)->assertRedirect(route('agent.wallet'));
         $this->assertSame(1, WalletTransaction::count());
+    }
+
+    public function test_wallet_views_distinguish_agent_identity_security_reserve_and_shipment_holds(): void
+    {
+        $agent = $this->agent();
+        AgentProfile::create(['user_id' => $agent->id, 'shop_name' => 'Distinct Shop', 'shop_address' => 'Main Road', 'city' => 'Pune', 'state' => 'Maharashtra', 'pincode' => '411001']);
+        app(WalletService::class)->apply($agent->wallet, 'credit', 50000, 'wallet-ui-credit');
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+
+        $this->actingAs($admin)->get(route('admin.wallets'))->assertOk()->assertSee('#'.$agent->id)->assertSee('Distinct Shop')->assertSee('Security reserve')->assertSee('Shipment holds')->assertSee('Available');
+        $this->actingAs($admin)->get(route('admin.transactions'))->assertOk()->assertSee('#'.$agent->id)->assertSee('Security reserve after')->assertSee('Shipment holds after')->assertSee('Total protected after');
+        $this->actingAs($agent)->get(route('agent.wallet'))->assertOk()->assertSee('Security reserve')->assertSee('Shipment holds')->assertSee('Available balance');
     }
 
     public function test_role_isolation_reports_commission_and_manual_master_alert(): void

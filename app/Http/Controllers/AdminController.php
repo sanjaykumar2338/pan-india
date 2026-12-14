@@ -103,7 +103,7 @@ class AdminController extends Controller
 
     private function walletQuery(array $filters)
     {
-        $query = WalletTransaction::with('wallet.user');
+        $query = WalletTransaction::with('wallet.user.profile');
         if (! empty($filters['agent_id'])) {
             $query->whereHas('wallet', fn ($q) => $q->where('user_id', $filters['agent_id']));
         }
@@ -138,7 +138,7 @@ class AdminController extends Controller
         $filters = $this->filters($request);
 
         return view('shared.transactions', ['transactions' => $this->walletQuery($filters)->latest()->paginate(20)->withQueryString(), 'admin' => true,
-            'wallets' => Wallet::with('user')->paginate(20), 'agents' => User::where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
+            'wallets' => Wallet::with('user.profile')->paginate(20), 'agents' => User::with('profile')->where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
     }
 
     public function reports(Request $request)
@@ -158,9 +158,9 @@ class AdminController extends Controller
 
         return response()->streamDownload(function () use ($filters) {
             $stream = fopen('php://output', 'w');
-            fputcsv($stream, ['Reference', 'Agent', 'Email', 'Amount paise', 'Status', 'Order ID', 'Payment ID', 'Created']);
+            fputcsv($stream, ['Reference', 'Agent ID', 'Agent', 'Shop', 'Email', 'Amount paise', 'Status', 'Order ID', 'Payment ID', 'Created']);
             foreach ($this->rechargeQuery($filters)->orderBy('id')->cursor() as $payment) {
-                fputcsv($stream, [$payment->reference, $payment->user->name, $payment->user->email, $payment->amount_paise, $payment->status, $payment->order_id, $payment->payment_id, $payment->created_at]);
+                fputcsv($stream, [$payment->reference, $payment->user->id, $payment->user->name, $payment->user->profile?->shop_name, $payment->user->email, $payment->amount_paise, $payment->status, $payment->order_id, $payment->payment_id, $payment->created_at]);
             }
             fclose($stream);
         }, 'wallet-recharges.csv', ['Content-Type' => 'text/csv']);

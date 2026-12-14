@@ -37,12 +37,12 @@ class ReportsController extends Controller
     private function data(array $filters): array
     {
         $agentId = $filters['agent_id'];
-        $bookings = Shipment::with('user')->where('status', 'booked')->when($agentId, fn ($q) => $q->where('user_id', $agentId))
+        $bookings = Shipment::with('user.profile')->where('status', 'booked')->when($agentId, fn ($q) => $q->where('user_id', $agentId))
             ->whereHas('events', fn ($q) => $q->where('status', 'booked')->whereDate('occurred_at', '>=', $filters['from'])->whereDate('occurred_at', '<=', $filters['to']));
-        $recharges = $this->dated(PaymentTransaction::with('user')->where('status', 'completed')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'updated_at');
-        $inward = $this->dated(InwardParcel::with('user')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'received_date');
-        $outward = $this->dated(ParcelHandover::with('user')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'handed_at');
-        $disputes = $this->dated(WeightDispute::with('shipment.user')->whereHas('shipment', fn ($q) => $q->when($agentId, fn ($q) => $q->where('user_id', $agentId))), $filters);
+        $recharges = $this->dated(PaymentTransaction::with('user.profile')->where('status', 'completed')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'updated_at');
+        $inward = $this->dated(InwardParcel::with('user.profile')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'received_date');
+        $outward = $this->dated(ParcelHandover::with('user.profile')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'handed_at');
+        $disputes = $this->dated(WeightDispute::with('shipment.user.profile')->whereHas('shipment', fn ($q) => $q->when($agentId, fn ($q) => $q->where('user_id', $agentId))), $filters);
         $weightCharges = (clone $disputes)->sum('amount_paise');
         $retail = (clone $bookings)->sum('retail_charge_paise');
         $cost = (clone $bookings)->sum('base_rate_paise');
@@ -51,7 +51,7 @@ class ReportsController extends Controller
             'summary' => ['bookings' => $bookings->count(), 'recharges' => $recharges->sum('amount_paise'), 'courier_cost' => $cost + $weightCharges, 'weight_charges' => $weightCharges, 'commission' => $commission,
                 'booking_revenue' => $bookings->sum('quoted_amount_paise'), 'retail' => $retail, 'profit' => $retail - $bookings->sum('quoted_amount_paise') - $weightCharges,
                 'inward' => $inward->count(), 'outward' => $outward->count()],
-            'agents' => User::where('role', 'agent')->orderBy('name')->get()];
+            'agents' => User::with('profile')->where('role', 'agent')->orderBy('name')->get()];
     }
 
     public function admin(Request $request) { return view('reports.index', $this->data($this->filters($request, true)) + ['admin' => true]); }
@@ -69,14 +69,14 @@ class ReportsController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Financial report', $data['filters']['from'], $data['filters']['to']]);
             foreach ($data['summary'] as $key => $value) { fputcsv($out, [$key, $value]); }
-            foreach (['bookings' => ['Reference','Agent','Courier cost paise','Commission paise','Booking revenue paise','Retail paise'], 'recharges' => ['Reference','Agent','Amount paise'], 'disputes' => ['Case reference','Agent','Amount paise','Recovered paise'], 'inward' => ['AWB','Agent','Status'], 'outward' => ['AWB','Agent','Status']] as $section => $headings) {
+            foreach (['bookings' => ['Reference','Agent ID','Agent','Shop','Courier cost paise','Commission paise','Booking revenue paise','Retail paise'], 'recharges' => ['Reference','Agent ID','Agent','Shop','Amount paise'], 'disputes' => ['Case reference','Agent ID','Agent','Shop','Amount paise','Recovered paise'], 'inward' => ['AWB','Agent ID','Agent','Shop','Status'], 'outward' => ['AWB','Agent ID','Agent','Shop','Status']] as $section => $headings) {
                 fputcsv($out, []); fputcsv($out, [strtoupper($section)]); fputcsv($out, $headings);
                 foreach ($data[$section] as $row) {
                     fputcsv($out, match ($section) {
-                        'bookings' => [$row->reference, $row->user->name, $row->base_rate_paise, $row->commission_paise, $row->quoted_amount_paise, $row->retail_charge_paise],
-                        'recharges' => [$row->reference, $row->user->name, $row->amount_paise],
-                        'disputes' => [$row->reference, $row->shipment->user->name, $row->amount_paise, $row->recovered_paise],
-                        default => [$row->awb, $row->user->name, $row->status],
+                        'bookings' => [$row->reference, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->base_rate_paise, $row->commission_paise, $row->quoted_amount_paise, $row->retail_charge_paise],
+                        'recharges' => [$row->reference, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->amount_paise],
+                        'disputes' => [$row->reference, $row->shipment->user->id, $row->shipment->user->name, $row->shipment->user->profile?->shop_name, $row->amount_paise, $row->recovered_paise],
+                        default => [$row->awb, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->status],
                     });
                 }
             }
@@ -90,10 +90,13 @@ class ReportsController extends Controller
         $wallet = $request->user()->wallet;
         return response()->streamDownload(function () use ($filters, $wallet) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Date','Reference','Type','Amount paise','Balance paise','Held paise','Description']);
+            fputcsv($out, ['Date','Reference','Type','Amount paise','Balance paise','Security reserve paise','Shipment holds paise','Total protected paise','Available paise','Description']);
             if ($wallet) {
+                $reservePaise = app(\App\Services\Wallet\WalletService::class)->reservePaise();
                 foreach ($this->dated(WalletTransaction::where('wallet_id', $wallet->id), $filters)->orderBy('id')->cursor() as $t) {
-                    fputcsv($out, [$t->created_at, $t->reference, $t->type, $t->amount_paise, $t->balance_after_paise, $t->hold_after_paise, $t->description]);
+                    $securityReserve = min((int) $t->balance_after_paise, $reservePaise);
+                    $shipmentHolds = (int) ($t->hold_after_paise ?? 0);
+                    fputcsv($out, [$t->created_at, $t->reference, $t->type, $t->amount_paise, $t->balance_after_paise, $securityReserve, $shipmentHolds, $securityReserve + $shipmentHolds, $t->available_after_paise, $t->description]);
                 }
             }
             fclose($out);
