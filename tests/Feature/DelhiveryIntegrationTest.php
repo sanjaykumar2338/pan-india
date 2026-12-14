@@ -62,6 +62,9 @@ class DelhiveryIntegrationTest extends TestCase
             if (str_contains($r->url(), '/fm/request/new/')) {
                 return Http::response(['pickup_id' => 'PUR-EXT-1'], 201);
             }
+            if (str_contains($r->url(), '/api/p/edit')) {
+                return Http::response(['status' => true, 'remark' => 'Shipment has been cancelled']);
+            }
 
             return Http::response([], 404);
         });
@@ -137,6 +140,31 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(1, Shipment::count());
         $this->assertSame(4, WalletTransaction::count());
         Http::assertSentCount(4);
+    }
+
+    public function test_admin_cancellation_confirms_with_delhivery_without_refunding_wallet_charge(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-CANCEL-1']]]);
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.parcels.cancel', $shipment))
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $this->assertSame('cancelled', $shipment->fresh()->status);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'shipment.cancelled', 'subject_id' => $shipment->id]);
+        Http::assertSent(fn (HttpRequest $request) => str_contains($request->url(), '/api/p/edit') && $request->data() === ['waybill' => 'AWB-CANCEL-1', 'cancellation' => 'true']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.parcels.cancel', $shipment))
+            ->assertRedirect()
+            ->assertSessionHasErrors('shipment');
+        $this->assertSame(5, Http::recorded()->count());
     }
 
     public function test_uncertain_response_keeps_hold_until_confirmed_failure_releases_it(): void

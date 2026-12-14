@@ -10,6 +10,7 @@ use App\Services\Courier\BookingService;
 use App\Services\Courier\PickupLocationService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class DelhiveryAdminController extends Controller
 {
@@ -64,5 +65,24 @@ class DelhiveryAdminController extends Controller
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'shipment.reconciled', 'subject_type' => Shipment::class, 'subject_id' => $shipment->id, 'metadata' => ['outcome' => $data['outcome']]]);
 
         return back()->with('status','Shipment reconciled.');
+    }
+
+    public function cancelShipment(Request $request, Shipment $shipment, BookingService $bookings)
+    {
+        try {
+            $bookings->cancel($shipment, $request->user()->id);
+        } catch (RuntimeException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('status', 'Delhivery cancellation confirmed. The courier charge was not automatically refunded.');
+    }
+
+    public function reconcileCancellation(Request $request, Shipment $shipment, BookingService $bookings)
+    {
+        $data = $request->validate(['outcome' => 'required|in:cancelled,booked']);
+        $bookings->reconcileCancellation($shipment, $data['outcome'], $request->user()->id);
+
+        return back()->with('status', 'Shipment cancellation reconciled. No wallet refund was applied.');
     }
 }

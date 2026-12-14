@@ -21,6 +21,8 @@ interface CourierProviderInterface
 
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array;
 
+    public function cancelShipment(CourierProvider $provider, Shipment $shipment): array;
+
     public function packingSlip(CourierProvider $provider, string $awb): array;
 
     public function createPickup(CourierProvider $provider, CourierPickupLocation $pickup, string $date, string $time, int $count): array;

@@ -3,6 +3,7 @@
 namespace App\Services\Courier;
 
 use App\Models\CourierPickupLocation;
+use App\Models\AuditLog;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\Commission\CommissionCalculator;
@@ -10,6 +11,7 @@ use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 class BookingService
 {
@@ -123,6 +125,91 @@ return $existing;
             $locked->events()->create(['status' => $outcome, 'occurred_at' => now()]);
 
             return $locked;
+        }, 3);
+    }
+
+    public function cancel(Shipment $shipment, int $actorId): Shipment
+    {
+        $provider = $this->manager->active('delhivery');
+        $courier = $this->manager->provider('delhivery');
+        DB::transaction(function () use ($shipment, $actorId) {
+            $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'cancelled') {
+                throw ValidationException::withMessages(['shipment' => 'This shipment is already cancelled.']);
+            }
+            if ($locked->status === 'cancellation_pending') {
+                throw ValidationException::withMessages(['shipment' => 'Cancellation is awaiting Delhivery confirmation.']);
+            }
+            if ($locked->status !== 'booked' || ! $locked->tracking_number) {
+                throw ValidationException::withMessages(['shipment' => 'Only a confirmed shipment can be cancelled.']);
+            }
+            $locked->update(['status' => 'cancellation_pending', 'reconciliation_note' => 'Cancellation submitted; verify Delhivery if the response is uncertain.']);
+            $locked->events()->create(['status' => 'cancellation_pending', 'occurred_at' => now()]);
+            AuditLog::create(['actor_id' => $actorId, 'action' => 'shipment.cancellation_requested', 'subject_type' => Shipment::class, 'subject_id' => $locked->id, 'metadata' => ['awb' => $locked->tracking_number]]);
+        }, 3);
+
+        try {
+            $result = $courier->cancelShipment($provider, $shipment->fresh());
+            if ($result['status'] !== 'success') {
+                DB::transaction(function () use ($shipment, $result, $actorId) {
+                    $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+                    if ($locked->status === 'cancellation_pending') {
+                        $locked->update(['status' => 'booked', 'reconciliation_note' => null]);
+                        $locked->events()->create(['status' => 'booked', 'occurred_at' => now()]);
+                        AuditLog::create(['actor_id' => $actorId, 'action' => 'shipment.cancellation_rejected', 'subject_type' => Shipment::class, 'subject_id' => $locked->id, 'metadata' => ['remark' => $result['remark'] ?? '']]);
+                    }
+                }, 3);
+                throw new RuntimeException('Delhivery rejected shipment cancellation.');
+            }
+
+            return DB::transaction(function () use ($shipment, $actorId) {
+                $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+                if ($locked->status !== 'cancellation_pending') {
+                    throw ValidationException::withMessages(['shipment' => 'Shipment cancellation state changed unexpectedly.']);
+                }
+                $locked->update(['status' => 'cancelled', 'reconciliation_note' => 'Delhivery cancellation confirmed. Courier charges were not automatically refunded.']);
+                $locked->events()->create(['status' => 'cancelled', 'occurred_at' => now()]);
+                AuditLog::create(['actor_id' => $actorId, 'action' => 'shipment.cancelled', 'subject_type' => Shipment::class, 'subject_id' => $locked->id, 'metadata' => ['wallet_refunded' => false]]);
+
+                return $locked->fresh();
+            }, 3);
+        } catch (ValidationException|RuntimeException $exception) {
+            if ($exception instanceof RuntimeException && str_contains($exception->getMessage(), 'uncertain')) {
+                $this->markCancellationPending($shipment, $actorId);
+            }
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $this->markCancellationPending($shipment, $actorId);
+            throw new RuntimeException('Shipment cancellation outcome is uncertain.');
+        }
+    }
+
+    public function reconcileCancellation(Shipment $shipment, string $outcome, int $actorId): Shipment
+    {
+        return DB::transaction(function () use ($shipment, $outcome, $actorId) {
+            $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'cancellation_pending') {
+                throw ValidationException::withMessages(['shipment' => 'Only an uncertain cancellation can be reconciled.']);
+            }
+            if (! in_array($outcome, ['cancelled', 'booked'], true)) {
+                throw ValidationException::withMessages(['shipment' => 'Invalid cancellation outcome.']);
+            }
+            $locked->update(['status' => $outcome, 'reconciliation_note' => $outcome === 'cancelled' ? 'Cancellation manually confirmed in Delhivery; courier charges were not automatically refunded.' : null]);
+            $locked->events()->create(['status' => $outcome, 'occurred_at' => now()]);
+            AuditLog::create(['actor_id' => $actorId, 'action' => 'shipment.cancellation_reconciled', 'subject_type' => Shipment::class, 'subject_id' => $locked->id, 'metadata' => ['outcome' => $outcome, 'wallet_refunded' => false]]);
+
+            return $locked->fresh();
+        }, 3);
+    }
+
+    private function markCancellationPending(Shipment $shipment, int $actorId): void
+    {
+        DB::transaction(function () use ($shipment, $actorId) {
+            $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status === 'cancellation_pending') {
+                $locked->update(['reconciliation_note' => 'Cancellation outcome is uncertain; verify the AWB in Delhivery before reconciling.']);
+                AuditLog::create(['actor_id' => $actorId, 'action' => 'shipment.cancellation_uncertain', 'subject_type' => Shipment::class, 'subject_id' => $locked->id, 'metadata' => ['wallet_refunded' => false]]);
+            }
         }, 3);
     }
 }

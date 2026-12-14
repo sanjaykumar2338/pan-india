@@ -163,6 +163,26 @@ class DelhiveryProvider implements CourierProviderInterface
         return ['status' => 'uncertain'];
     }
 
+    public function cancelShipment(CourierProvider $provider, Shipment $shipment): array
+    {
+        if (! $shipment->tracking_number) {
+            throw ValidationException::withMessages(['shipment' => 'A confirmed AWB is required for Delhivery cancellation.']);
+        }
+        try {
+            $response = $this->client($provider)->asJson()->post($this->url($provider, '/api/p/edit'), ['waybill' => $shipment->tracking_number, 'cancellation' => 'true']);
+        } catch (\Throwable $exception) {
+            $this->logFailure('cancellation', 0);
+            throw new RuntimeException('Shipment cancellation outcome is uncertain.');
+        }
+        $status = $response->json('status');
+        if ($response->successful() && ($status === true || strtolower((string) $status) === 'true')) {
+            return ['status' => 'success', 'remark' => (string) ($response->json('remark') ?? '')];
+        }
+        $this->logFailure('cancellation', $response->status());
+
+        return ['status' => 'failure', 'remark' => (string) ($response->json('remark') ?? 'Delhivery rejected cancellation.')];
+    }
+
     public function packingSlip(CourierProvider $provider, string $awb): array
     {
         if (! preg_match('/^[A-Za-z0-9-]{6,40}$/', $awb)) {
