@@ -149,7 +149,7 @@ class AdminController extends Controller
         return view('admin.reports', ['payments' => (clone $query)->latest()->paginate(20)->withQueryString(),
             'completed_paise' => (clone $query)->where('status', 'completed')->sum('amount_paise'),
             'pending_count' => (clone $query)->whereIn('status', ['pending', 'failed'])->count(),
-            'agents' => User::where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
+            'agents' => User::with('profile')->where('role', 'agent')->orderBy('name')->get(), 'filters' => $filters]);
     }
 
     public function rechargesCsv(Request $request)
