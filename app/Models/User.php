@@ -10,13 +10,13 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
-    protected $fillable = ['name', 'email', 'mobile', 'password', 'role', 'status'];
+    protected $fillable = ['name', 'email', 'mobile', 'password', 'role', 'status', 'permissions'];
 
     protected $hidden = ['password', 'remember_token'];
 
     protected function casts(): array
     {
-        return ['email_verified_at' => 'datetime', 'password' => 'hashed'];
+        return ['email_verified_at' => 'datetime', 'password' => 'hashed', 'permissions' => 'array'];
     }
 
     protected static function booted(): void
@@ -50,7 +50,17 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === 'super_admin';
+        return $this->role === 'super_admin' || $this->isStaff();
+    }
+
+    public function isStaff(): bool
+    {
+        return in_array($this->role, ['operations', 'support_ndr', 'finance', 'kyc_staff'], true);
+    }
+
+    public function hasPermission(string $permission): bool
+    {
+        return $this->role === 'super_admin' || ($this->isStaff() && in_array($permission, $this->permissions ?? [], true));
     }
 
     public function isActiveAgent(): bool

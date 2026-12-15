@@ -12,11 +12,24 @@ use App\Http\Controllers\ReportsController;
 use App\Http\Controllers\WeightDisputeController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\WalletRechargeController;
+use App\Http\Controllers\AdminToolsController;
+use App\Http\Controllers\NdrController;
+use App\Http\Controllers\StaffController;
+use App\Http\Controllers\SupportController;
+use App\Http\Controllers\WalletReceiptController;
 use App\Http\Middleware\RequireRole;
+use App\Http\Middleware\RequirePermission;
+use App\Http\Middleware\StaffActivity;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
-Route::get('/', fn () => redirect()->route(! auth()->check() ? 'login' : (auth()->user()->isAdmin() ? 'admin.dashboard' : (auth()->user()->isActiveAgent() ? 'agent.dashboard' : 'agent.status'))));
+Route::get('/', function () {
+    if (! auth()->check()) return redirect()->route('login');
+    $user = auth()->user();
+    if ($user->role === 'super_admin') return redirect()->route('admin.dashboard');
+    if ($user->isStaff()) return redirect()->route($user->hasPermission('calculator.view') ? 'admin.calculator' : ($user->hasPermission('support.manage') ? 'admin.support' : ($user->hasPermission('ndr.manage') ? 'admin.ndr' : 'agent.status')));
+    return redirect()->route($user->isActiveAgent() ? 'agent.dashboard' : 'agent.status');
+});
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->name('login.store');
@@ -66,6 +79,22 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::put('/settings', [SettingsController::class, 'saveBusiness'])->name('settings.update');
     Route::get('/commission-settings', [SettingsController::class, 'commissions'])->name('commissions');
     Route::get('/commission-settings/quote', [SettingsController::class, 'quote'])->name('commissions.quote');
+    Route::get('/staff', [StaffController::class, 'index'])->name('staff');
+    Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+    Route::patch('/staff/{staff}', [StaffController::class, 'update'])->name('staff.update');
+    Route::patch('/staff/{staff}/toggle', [StaffController::class, 'toggle'])->name('staff.toggle');
+    Route::post('/staff/{staff}/reset', [StaffController::class, 'resetPassword'])->name('staff.reset');
+    Route::get('/recharges/{payment}/receipt', [WalletReceiptController::class, 'download'])->name('recharges.receipt');
+});
+Route::middleware(['auth', StaffActivity::class])->prefix('admin')->name('admin.')->group(function () {
+    Route::match(['get', 'post'], '/calculator', [AdminToolsController::class, 'calculator'])->middleware(RequirePermission::class.':calculator.view')->name('calculator');
+    Route::get('/support', [SupportController::class, 'adminIndex'])->middleware(RequirePermission::class.':support.manage')->name('support');
+    Route::patch('/support/{ticket}', [SupportController::class, 'update'])->middleware(RequirePermission::class.':support.manage')->name('support.update');
+    Route::get('/ndr', [NdrController::class, 'adminNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr');
+    Route::post('/ndr/{shipment}/record', [NdrController::class, 'markNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.record');
+    Route::post('/ndr/{shipment}/reattempt', [NdrController::class, 'reattempt'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.reattempt');
+    Route::get('/rto', [NdrController::class, 'adminRto'])->middleware(RequirePermission::class.':ndr.manage')->name('rto');
+    Route::post('/rto/{shipment}/record', [NdrController::class, 'markRto'])->middleware(RequirePermission::class.':ndr.manage')->name('rto.record');
 });
 Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name('agent.')->group(function () {
     Route::get('/', [AgentController::class, 'dashboard'])->name('dashboard');
@@ -94,6 +123,12 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::get('/wallet', [AgentController::class, 'wallet'])->name('wallet');
     Route::post('/wallet/recharge', [WalletRechargeController::class, 'create'])->name('wallet.recharge');
     Route::post('/wallet/callback', [WalletRechargeController::class, 'callback'])->name('wallet.callback');
+    Route::get('/wallet/recharges/{payment}/receipt', [WalletReceiptController::class, 'download'])->name('wallet.recharge.receipt');
+    Route::get('/support', [SupportController::class, 'agentIndex'])->name('support');
+    Route::post('/support', [SupportController::class, 'store'])->name('support.store');
+    Route::get('/ndr', [NdrController::class, 'agentNdr'])->name('ndr');
+    Route::post('/ndr/{shipment}/reattempt', [NdrController::class, 'reattempt'])->name('ndr.reattempt');
+    Route::get('/rto', [NdrController::class, 'agentRto'])->name('rto');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
 });

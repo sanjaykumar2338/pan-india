@@ -64,6 +64,39 @@ class DelhiveryProvider implements CourierProviderInterface
         ];
     }
 
+    public function track(CourierProvider $provider, string $awb): array
+    {
+        $response = $this->client($provider)->retry(2, 200, throw: false)->get($this->url($provider, '/api/v1/packages/json/'), ['waybill' => $awb]);
+        if (! $response->successful()) {
+            throw new RuntimeException('Tracking lookup unavailable.');
+        }
+        $shipment = $response->json('ShipmentData.0') ?? $response->json('ShipmentData.0.Shipment') ?? [];
+        $status = $shipment['Shipment']['Status'] ?? $shipment['Status'] ?? [];
+
+        return ['status' => (string) ($status['Status'] ?? ''), 'status_code' => (string) ($shipment['Shipment']['NSLCode'] ?? $shipment['NSLCode'] ?? $status['StatusCode'] ?? ''), 'remarks' => (string) ($status['Instructions'] ?? ''), 'raw' => $shipment];
+    }
+
+    public function requestNdrReattempt(CourierProvider $provider, string $awb, string $statusCode): array
+    {
+        if (! $this->supportsLiveBooking()) {
+            throw new ValidationException(['ndr' => 'Delhivery mutations are disabled; use the manual NDR workflow.']);
+        }
+        $allowed = ['EOD-74', 'EOD-15', 'EOD-104', 'EOD-43', 'EOD-86', 'EOD-11', 'EOD-16', 'EOD-69', 'EOD-6', 'ST-108'];
+        if (! in_array($statusCode, $allowed, true)) {
+            throw new ValidationException(['ndr' => 'Delhivery does not allow re-attempt for this tracking status.']);
+        }
+        $response = $this->client($provider)->asJson()->post($this->url($provider, '/api/p/update'), ['data' => [['waybill' => $awb, 'act' => 'RE-ATTEMPT']]]);
+        if (! $response->successful()) {
+            throw new RuntimeException('NDR re-attempt request failed.');
+        }
+        $reference = $response->json('upload_wbn') ?? $response->json('upl_id');
+        if (! is_scalar($reference) || (string) $reference === '') {
+            throw new RuntimeException('NDR re-attempt response was not accepted.');
+        }
+
+        return ['reference' => (string) $reference];
+    }
+
     public function serviceable(CourierProvider $provider, string $pin): bool
     {
         if (! preg_match('/^[1-9][0-9]{5}$/', $pin)) {

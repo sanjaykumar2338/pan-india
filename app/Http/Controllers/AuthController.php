@@ -29,7 +29,9 @@ class AuthController extends Controller
         }
         $request->session()->regenerate();
 
-        return redirect()->intended(auth()->user()->isAdmin() ? route('admin.dashboard') : (auth()->user()->isActiveAgent() ? route('agent.dashboard') : route('agent.status')));
+        $user = auth()->user();
+        $destination = $user->role === 'super_admin' ? route('admin.dashboard') : ($user->hasPermission('calculator.view') ? route('admin.calculator') : ($user->hasPermission('support.manage') ? route('admin.support') : ($user->hasPermission('ndr.manage') ? route('admin.ndr') : route('agent.status'))));
+        return redirect()->intended($user->role === 'super_admin' || $user->isStaff() ? $destination : ($user->isActiveAgent() ? route('agent.dashboard') : route('agent.status')));
     }
 
     public function logout(Request $request)

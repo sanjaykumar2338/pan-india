@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rule;
+
+class StaffController extends Controller
+{
+    public const ROLES = ['operations' => 'Operations', 'support_ndr' => 'Support / NDR', 'finance' => 'Finance', 'kyc_staff' => 'KYC'];
+    public const PERMISSIONS = ['operations.view' => 'Operations view', 'operations.manage' => 'Operations manage', 'calculator.view' => 'Pincode/rate calculator', 'support.manage' => 'Support inbox', 'ndr.manage' => 'NDR/RTO management', 'finance.view' => 'Financial view', 'finance.manage' => 'Financial operations', 'kyc.manage' => 'KYC approval'];
+
+    public function index()
+    {
+        return view('admin.staff', ['staff' => User::whereIn('role', array_keys(self::ROLES))->latest()->paginate(20), 'roles' => self::ROLES, 'permissions' => self::PERMISSIONS]);
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:255|unique:users,email', 'mobile' => 'nullable|string|max:20', 'role' => ['required', Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))], 'password' => 'required|string|min:16|confirmed']);
+        User::create(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'password' => Hash::make($data['password']), 'role' => $data['role'], 'status' => 'active', 'permissions' => array_values($data['permissions'] ?? [])]);
+
+        return back()->with('status', 'Staff account created.');
+    }
+
+    public function update(Request $request, User $staff)
+    {
+        abort_unless($staff->isStaff(), 404);
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => 'nullable|string|max:20', 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
+        $staff->update(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'role' => $data['role'], 'permissions' => array_values($data['permissions'] ?? [])]);
+
+        return back()->with('status', 'Staff account updated.');
+    }
+
+    public function toggle(User $staff)
+    {
+        abort_unless($staff->isStaff(), 404);
+        $staff->update(['status' => $staff->status === 'active' ? 'suspended' : 'active']);
+
+        return back()->with('status', 'Staff account status updated.');
+    }
+
+    public function resetPassword(Request $request, User $staff)
+    {
+        abort_unless($staff->isStaff(), 404);
+        Password::sendResetLink(['email' => $staff->email]);
+
+        return back()->with('status', 'Password reset link requested for the staff email.');
+    }
+}

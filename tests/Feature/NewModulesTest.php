@@ -1,0 +1,67 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CourierProvider;
+use App\Models\CommissionSetting;
+use App\Models\Shipment;
+use App\Models\SupportTicket;
+use App\Models\PaymentTransaction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class NewModulesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_staff_permissions_and_support_workflow_are_enforced(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $this->actingAs($admin)->post(route('admin.staff.store'), [
+            'name' => 'Support Desk', 'email' => 'support@example.test', 'role' => 'support_ndr',
+            'permissions' => ['support.manage'], 'password' => 'LongPassword#123', 'password_confirmation' => 'LongPassword#123',
+        ])->assertRedirect();
+        $staff = User::where('email', 'support@example.test')->firstOrFail();
+        $this->actingAs($staff)->get(route('admin.support'))->assertOk();
+        $this->actingAs($staff)->get(route('admin.calculator'))->assertForbidden();
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        $this->actingAs($agent)->post(route('agent.support.store'), ['subject' => 'Need help', 'category' => 'shipment', 'message' => 'Please check AWB', 'awb' => 'AWB-1'])->assertRedirect();
+        $ticket = SupportTicket::firstOrFail();
+        $this->actingAs($staff)->patch(route('admin.support.update', $ticket), ['status' => 'resolved', 'admin_reply' => 'Resolved'])->assertRedirect();
+        $this->assertSame('resolved', $ticket->fresh()->status);
+    }
+
+    public function test_ndr_reattempt_uses_manual_fallback_and_blocks_duplicates(): void
+    {
+        config(['services.delhivery.mutations_enabled' => false]);
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'test-token', 'environment' => 'sandbox']);
+        $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'reference' => 'NDR-1', 'direction' => 'outward', 'status' => 'booked', 'tracking_number' => 'AWB-NDR-1', 'recipient_name' => 'Recipient', 'ndr_status' => 'open']);
+        $this->actingAs($agent)->post(route('agent.ndr.reattempt', $shipment))->assertRedirect()->assertSessionHas('status');
+        $this->assertSame('reattempt_requested', $shipment->fresh()->ndr_status);
+        $this->actingAs($agent)->post(route('agent.ndr.reattempt', $shipment->fresh()))->assertSessionHasErrors('ndr');
+    }
+
+    public function test_admin_calculator_uses_read_only_delhivery_services(): void
+    {
+        Http::fake([
+            '*pin-codes*' => Http::response(['delivery_codes' => [['postal_code' => ['pin' => '110001', 'pre_paid' => 'Y', 'remarks' => '']]]]),
+            '*invoice/charges*' => Http::response(['total_amount' => '125.00']),
+        ]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'read-only-token', 'environment' => 'production']);
+        CommissionSetting::create(['courier_provider_id' => $provider->id, 'type' => 'fixed', 'fixed_paise' => 2500]);
+        $this->actingAs($admin)->post(route('admin.calculator'), ['origin' => '110001', 'destination' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'payment_mode' => 'Pre-paid'])->assertOk()->assertSee('Final shipping price');
+        Http::assertSentCount(3);
+    }
+
+    public function test_completed_recharge_has_downloadable_pdf_receipt(): void
+    {
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        $payment = PaymentTransaction::create(['user_id' => $agent->id, 'reference' => 'PAY-RECEIPT-1', 'status' => 'completed', 'amount_paise' => 50000, 'external_id' => 'pay_test_1']);
+        $this->actingAs($agent)->get(route('agent.wallet.recharge.receipt', $payment))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+}
