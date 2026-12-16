@@ -63,6 +63,7 @@
     .workspace-content tr.border-t, .workspace-content .border-t { border-color:#e2e8f0; }
     .workspace-content form.flex.flex-wrap > .field { flex:1 1 145px; width:auto; }
     .workspace-content form.flex.flex-wrap > button { align-self:end; }
+    .pickup-edit-form { border:1px solid #e2e8f0; background:#f8fafc; }
     .workspace-content h1 { font-weight:750; letter-spacing:-.045em; font-size:clamp(1.65rem,2.4vw,2.25rem); line-height:1.16; }
     .workspace-content h2 { font-weight:700; letter-spacing:-.022em; }
     .workspace-content .card > h2 { font-size:1.05rem; }
