@@ -6,6 +6,7 @@ use App\Models\CommissionSetting;
 use App\Models\CourierProvider;
 use App\Models\PaymentTransaction;
 use App\Models\Shipment;
+use App\Models\ShipmentEvent;
 use App\Models\SupportTicket;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -109,6 +110,52 @@ class NewModulesTest extends TestCase
         $this->actingAs($agent)->post(route('agent.ndr.reattempt', $shipment))->assertRedirect()->assertSessionHas('status');
         $this->assertSame('reattempt_requested', $shipment->fresh()->ndr_status);
         $this->actingAs($agent)->post(route('agent.ndr.reattempt', $shipment->fresh()))->assertSessionHasErrors('ndr');
+    }
+
+    public function test_ndr_and_rto_listings_filter_history_and_scope_agents(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active', 'name' => 'NDR Agent']);
+        $otherAgent = User::factory()->create(['role' => 'agent', 'status' => 'active', 'name' => 'Other Agent']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'test-token', 'environment' => 'sandbox']);
+        $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'reference' => 'NDR-FILTER-1', 'direction' => 'outward', 'status' => 'booked', 'tracking_number' => 'AWB-NDR-FILTER', 'recipient_name' => 'Receiver', 'destination_pincode' => '306703', 'ndr_status' => 'open', 'failure_reason' => 'Customer unavailable', 'delivery_remarks' => 'Call before delivery']);
+        ShipmentEvent::create(['shipment_id' => $shipment->id, 'status' => 'ndr', 'description' => 'Customer unavailable', 'occurred_at' => now()]);
+        Shipment::create(['user_id' => $otherAgent->id, 'courier_provider_id' => $provider->id, 'reference' => 'RTO-FILTER-1', 'direction' => 'outward', 'status' => 'booked', 'tracking_number' => 'AWB-RTO-FILTER', 'recipient_name' => 'Other receiver', 'rto_status' => 'initiated']);
+
+        $this->actingAs($admin)->get(route('admin.ndr', ['awb' => 'AWB-NDR-FILTER', 'agent_id' => $agent->id, 'status' => 'open']))
+            ->assertOk()
+            ->assertSee('AWB-NDR-FILTER')
+            ->assertSee('Customer unavailable')
+            ->assertSee('Call before delivery')
+            ->assertSee('Tracking history')
+            ->assertDontSee('AWB-RTO-FILTER');
+        $this->actingAs($agent)->get(route('agent.ndr'))->assertSee('AWB-NDR-FILTER')->assertDontSee('AWB-RTO-FILTER');
+        $this->actingAs($agent)->get(route('agent.rto'))->assertDontSee('AWB-RTO-FILTER');
+        $this->actingAs($otherAgent)->get(route('agent.rto'))->assertSee('AWB-RTO-FILTER')->assertDontSee('AWB-NDR-FILTER');
+    }
+
+    public function test_tracking_refresh_classifies_delhivery_ndr_without_mutating_courier(): void
+    {
+        config(['services.delhivery.mutations_enabled' => false]);
+        Http::fake([
+            '*packages/json*' => Http::response(['ShipmentData' => [[
+                'Shipment' => [
+                    'Status' => ['Status' => 'Undelivered', 'Instructions' => 'Customer unavailable'],
+                    'NSLCode' => 'EOD-74',
+                ],
+            ]]]),
+        ]);
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'read-only-token', 'environment' => 'sandbox']);
+        $shipment = Shipment::create(['user_id' => $admin->id, 'courier_provider_id' => $provider->id, 'reference' => 'TRACK-1', 'direction' => 'outward', 'status' => 'booked', 'tracking_number' => 'AWB-TRACK-1', 'recipient_name' => 'Receiver']);
+
+        $this->actingAs($admin)->post(route('admin.ndr.sync', $shipment))->assertRedirect()->assertSessionHas('status');
+        $shipment = $shipment->fresh();
+        $this->assertSame('open', $shipment->ndr_status);
+        $this->assertSame('Undelivered · EOD-74', $shipment->latest_tracking_status);
+        $this->assertSame('Customer unavailable', $shipment->delivery_remarks);
+        $this->assertDatabaseHas('shipment_events', ['shipment_id' => $shipment->id, 'status' => 'open']);
+        Http::assertSent(fn ($request) => $request->method() === 'GET' && str_contains($request->url(), 'packages/json'));
     }
 
     public function test_admin_calculator_uses_read_only_delhivery_services(): void

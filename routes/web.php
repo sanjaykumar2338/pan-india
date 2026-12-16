@@ -95,6 +95,8 @@ Route::middleware(['auth', StaffActivity::class])->prefix('admin')->name('admin.
     Route::get('/ndr', [NdrController::class, 'adminNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr');
     Route::post('/ndr/{shipment}/record', [NdrController::class, 'markNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.record');
     Route::post('/ndr/{shipment}/reattempt', [NdrController::class, 'reattempt'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.reattempt');
+    Route::post('/ndr/{shipment}/sync', [NdrController::class, 'syncTracking'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.sync');
+    Route::post('/rto/{shipment}/sync', [NdrController::class, 'syncTracking'])->middleware(RequirePermission::class.':ndr.manage')->name('rto.sync');
     Route::get('/rto', [NdrController::class, 'adminRto'])->middleware(RequirePermission::class.':ndr.manage')->name('rto');
     Route::post('/rto/{shipment}/record', [NdrController::class, 'markRto'])->middleware(RequirePermission::class.':ndr.manage')->name('rto.record');
 });
@@ -130,6 +132,8 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::post('/support', [SupportController::class, 'store'])->name('support.store');
     Route::get('/ndr', [NdrController::class, 'agentNdr'])->name('ndr');
     Route::post('/ndr/{shipment}/reattempt', [NdrController::class, 'reattempt'])->name('ndr.reattempt');
+    Route::post('/ndr/{shipment}/sync', [NdrController::class, 'syncTracking'])->name('ndr.sync');
+    Route::post('/rto/{shipment}/sync', [NdrController::class, 'syncTracking'])->name('rto.sync');
     Route::get('/rto', [NdrController::class, 'agentRto'])->name('rto');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
