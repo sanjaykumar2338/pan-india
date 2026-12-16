@@ -61,7 +61,7 @@ class StaffController extends Controller
         $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($staff->id)->where(fn ($query) => $query->whereIn('role', array_keys(self::ROLES)))], 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
         $staff->update(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'role' => $data['role'], 'permissions' => array_values($data['permissions'] ?? [])]);
 
-        return back()->with('status', 'Staff account updated.');
+        return redirect()->route('admin.staff')->with('status', 'Staff account updated.');
     }
 
     public function toggle(User $staff)

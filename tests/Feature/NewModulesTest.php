@@ -84,6 +84,21 @@ class NewModulesTest extends TestCase
             ->assertSee('name="permissions[]" value="operations.view" checked', false);
     }
 
+    public function test_staff_update_redirects_to_reset_create_form(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $staff = User::factory()->create(['role' => 'operations', 'status' => 'active', 'permissions' => ['operations.view']]);
+
+        $this->actingAs($admin)->patch(route('admin.staff.update', $staff), [
+            'name' => 'Updated Desk', 'email' => $staff->email, 'mobile' => '9000000014', 'role' => 'finance',
+            'permissions' => ['finance.view'],
+        ])->assertRedirect(route('admin.staff'))->assertSessionHas('status', 'Staff account updated.');
+
+        $this->actingAs($admin)->get(route('admin.staff'))
+            ->assertSee('Create staff account')
+            ->assertDontSee('Edit staff account');
+    }
+
     public function test_ndr_reattempt_uses_manual_fallback_and_blocks_duplicates(): void
     {
         config(['services.delhivery.mutations_enabled' => false]);
