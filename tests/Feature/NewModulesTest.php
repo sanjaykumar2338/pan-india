@@ -34,6 +34,16 @@ class NewModulesTest extends TestCase
         $this->assertSame('resolved', $ticket->fresh()->status);
     }
 
+    public function test_staff_creation_rejects_duplicate_mobile_with_validation(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        User::factory()->create(['role' => 'agent', 'status' => 'active', 'mobile' => '9000000001']);
+        $this->actingAs($admin)->post(route('admin.staff.store'), [
+            'name' => 'Duplicate Mobile', 'email' => 'duplicate-mobile@example.test', 'mobile' => '9000000001', 'role' => 'operations',
+            'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
+        ])->assertSessionHasErrors('mobile')->assertRedirect();
+    }
+
     public function test_ndr_reattempt_uses_manual_fallback_and_blocks_duplicates(): void
     {
         config(['services.delhivery.mutations_enabled' => false]);

@@ -20,7 +20,7 @@ class StaffController extends Controller
 
     public function store(Request $request)
     {
-        $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:255|unique:users,email', 'mobile' => 'nullable|string|max:20', 'role' => ['required', Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))], 'password' => 'required|string|min:8|confirmed']);
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => 'required|email|max:255|unique:users,email', 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')], 'role' => ['required', Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))], 'password' => 'required|string|min:8|confirmed']);
         User::create(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'password' => Hash::make($data['password']), 'role' => $data['role'], 'status' => 'active', 'permissions' => array_values($data['permissions'] ?? [])]);
 
         return back()->with('status', 'Staff account created.');
@@ -29,7 +29,7 @@ class StaffController extends Controller
     public function update(Request $request, User $staff)
     {
         abort_unless($staff->isStaff(), 404);
-        $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => 'nullable|string|max:20', 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($staff->id)], 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
         $staff->update(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'role' => $data['role'], 'permissions' => array_values($data['permissions'] ?? [])]);
 
         return back()->with('status', 'Staff account updated.');
