@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditLog;
 use App\Models\CourierPickupLocation;
+use App\Models\CourierProvider;
 use App\Models\PickupRequest;
 use App\Models\Shipment;
+use App\Models\User;
 use App\Services\Courier\BookingService;
 use App\Services\Courier\PickupLocationService;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -16,7 +19,38 @@ class DelhiveryAdminController extends Controller
 {
     public function locations()
     {
-        return view('admin.pickup-locations', ['locations' => CourierPickupLocation::with('user.profile')->latest()->paginate(20)]);
+        return view('admin.pickup-locations', ['locations' => CourierPickupLocation::with('user.profile')->latest()->paginate(20), 'agents' => User::where('role', 'agent')->where('status', 'active')->orderBy('name')->get()]);
+    }
+
+    private function locationRules(): array
+    {
+        return ['user_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', 'agent')->where('status', 'active'))], 'name' => 'required|string|max:100', 'contact_person' => 'required|string|max:100', 'phone' => 'required|regex:/^[6-9][0-9]{9}$/', 'email' => 'required|email|max:255', 'address' => 'required|string|max:500', 'city' => 'required|string|max:100', 'state' => 'required|string|max:100', 'pincode' => 'required|regex:/^[1-9][0-9]{5}$/'];
+    }
+
+    public function storeLocation(Request $request)
+    {
+        $data = $request->validate($this->locationRules());
+        $provider = CourierProvider::where('code', 'delhivery')->firstOrFail();
+        $duplicate = CourierPickupLocation::where('courier_provider_id', $provider->id)->where('name', $data['name'])->where('pincode', $data['pincode'])->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['name' => 'A pickup location with this name and pincode already exists.']);
+        }
+        CourierPickupLocation::create($data + ['courier_provider_id' => $provider->id, 'status' => 'not_registered']);
+
+        return redirect()->route('admin.pickup-locations')->with('status', 'Pickup location saved locally.');
+    }
+
+    public function updateLocation(Request $request, CourierPickupLocation $location)
+    {
+        abort_unless($location->status !== 'registered', 404);
+        $data = $request->validate($this->locationRules());
+        $duplicate = CourierPickupLocation::where('courier_provider_id', $location->courier_provider_id)->where('name', $data['name'])->where('pincode', $data['pincode'])->where('id', '!=', $location->id)->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['name' => 'A pickup location with this name and pincode already exists.']);
+        }
+        $location->update($data);
+
+        return redirect()->route('admin.pickup-locations')->with('status', 'Pickup location updated.');
     }
 
     public function register(CourierPickupLocation $location, PickupLocationService $service)
@@ -64,7 +98,7 @@ class DelhiveryAdminController extends Controller
         $bookings->settle($shipment, $data['outcome'], $data['awb'] ?? null);
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'shipment.reconciled', 'subject_type' => Shipment::class, 'subject_id' => $shipment->id, 'metadata' => ['outcome' => $data['outcome']]]);
 
-        return back()->with('status','Shipment reconciled.');
+        return back()->with('status', 'Shipment reconciled.');
     }
 
     public function cancelShipment(Request $request, Shipment $shipment, BookingService $bookings)

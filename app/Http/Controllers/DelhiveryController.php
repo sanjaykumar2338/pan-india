@@ -27,12 +27,14 @@ class DelhiveryController extends Controller
         $provider = CourierProvider::where('code', 'delhivery')->first();
         $pickup = $provider ? $locations->ensure($request->user(), $provider) : null;
 
-        return view('agent.book-parcel', ['pickup' => $pickup, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
+        $availablePickups = $provider ? CourierPickupLocation::where('courier_provider_id', $provider->id)->where('status', 'registered')->where(fn ($query) => $query->where('user_id', $request->user()->id)->orWhereNull('user_id'))->latest()->get() : collect();
+
+        return view('agent.book-parcel', ['pickup' => $pickup, 'availablePickups' => $availablePickups, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
     }
 
     public function quote(Request $request, BookingService $bookings)
     {
-        $data = $request->validate($this->bookingRules());
+        $data = $request->validate($this->bookingRules() + ['pickup_location_id' => 'nullable|integer']);
         $quote = $bookings->quote($request->user(), $data);
 
         return back()->withInput()->with('quote', $quote);
@@ -41,7 +43,7 @@ class DelhiveryController extends Controller
     public function book(Request $request, BookingService $bookings)
     {
         $data = $request->validate($this->bookingRules() + [
-            'idempotency_key' => 'required|uuid', 'sender_name' => 'required|string|max:100', 'sender_mobile' => 'required|regex:/^[6-9][0-9]{9}$/',
+            'idempotency_key' => 'required|uuid', 'pickup_location_id' => 'nullable|integer', 'sender_name' => 'required|string|max:100', 'sender_mobile' => 'required|regex:/^[6-9][0-9]{9}$/',
             'recipient_name' => 'required|string|max:100', 'recipient_mobile' => 'required|regex:/^[6-9][0-9]{9}$/', 'destination_address' => 'required|string|max:500',
             'seller_gst_tin' => 'required|string|max:20', 'hsn_code' => 'required|string|max:20', 'invoice_reference' => 'required|string|max:100', 'product_description' => 'required|string|max:200', 'package_value_rupees' => 'required|integer|min:1|max:50000']);
         $shipment = $bookings->book($request->user(), $data);

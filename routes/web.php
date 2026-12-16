@@ -63,6 +63,8 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::post('/parcels/{shipment}/cancel/reconcile', [DelhiveryAdminController::class, 'reconcileCancellation'])->name('parcels.cancel.reconcile');
     Route::post('/parcels/{shipment}/weight-disputes', [WeightDisputeController::class, 'store'])->name('parcels.weight-disputes');
     Route::get('/pickup-locations', [DelhiveryAdminController::class, 'locations'])->name('pickup-locations');
+    Route::post('/pickup-locations', [DelhiveryAdminController::class, 'storeLocation'])->name('pickup-locations.store');
+    Route::patch('/pickup-locations/{location}', [DelhiveryAdminController::class, 'updateLocation'])->name('pickup-locations.update');
     Route::post('/pickup-locations/{location}/register', [DelhiveryAdminController::class, 'register'])->name('pickup-locations.register');
     Route::post('/pickup-locations/{location}/resolve', [DelhiveryAdminController::class, 'resolveLocation'])->name('pickup-locations.resolve');
     Route::get('/pickup-requests', [DelhiveryAdminController::class, 'requests'])->name('pickup-requests');

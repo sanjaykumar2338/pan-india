@@ -2,8 +2,8 @@
 
 namespace App\Services\Courier;
 
-use App\Models\CourierPickupLocation;
 use App\Models\AuditLog;
+use App\Models\CourierPickupLocation;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\Commission\CommissionCalculator;
@@ -23,7 +23,8 @@ class BookingService
         if (! $agent->isActiveAgent()) {
             throw ValidationException::withMessages(['agent' => 'Agent approval is required.']);
         }
-        $origin = $agent->profile?->pincode;
+        $pickup = $this->pickup($agent, $provider, $data['pickup_location_id'] ?? null);
+        $origin = $pickup?->pincode ?: $agent->profile?->pincode;
         if (! preg_match('/^[1-9][0-9]{5}$/', (string) $origin) || ! preg_match('/^[1-9][0-9]{5}$/', (string) $data['destination_pincode'])) {
             throw ValidationException::withMessages(['pincode' => 'Valid six-digit origin and destination pincodes are required.']);
         }
@@ -53,11 +54,11 @@ class BookingService
                 abort(403);
             }
 
-return $existing;
+            return $existing;
         }
-        $pickup = CourierPickupLocation::where('user_id', $agent->id)->where('courier_provider_id', $provider->id)->where('status', 'registered')->first();
+        $pickup = $this->pickup($agent, $provider, $data['pickup_location_id'] ?? null);
         if (! $pickup) {
-            throw ValidationException::withMessages(['pickup' => 'Your shop pickup location must be registered first.']);
+            throw ValidationException::withMessages(['pickup_location_id' => 'Select one of your registered pickup locations.']);
         }
         $quote = $this->quote($agent, $data);
         [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote) {
@@ -76,6 +77,7 @@ return $existing;
         if (! $created) {
             return $shipment;
         }
+
         try {
             $result = $courier->createShipment($provider, $shipment, $pickup);
         } catch (\Throwable $e) {
@@ -97,6 +99,18 @@ return $existing;
         $shipment->events()->create(['status' => 'needs_reconciliation', 'occurred_at' => now()]);
 
         return $shipment->fresh();
+    }
+
+    private function pickup(User $agent, $provider, ?int $locationId): ?CourierPickupLocation
+    {
+        $query = CourierPickupLocation::where('courier_provider_id', $provider->id)->where('status', 'registered')->where(function ($query) use ($agent) {
+            $query->where('user_id', $agent->id)->orWhereNull('user_id');
+        });
+        if ($locationId) {
+            $query->whereKey($locationId);
+        }
+
+        return $query->first();
     }
 
     public function settle(Shipment $shipment, string $outcome, ?string $awb = null): Shipment

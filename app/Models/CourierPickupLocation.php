@@ -19,4 +19,9 @@ class CourierPickupLocation extends Model
     {
         return $this->belongsTo(CourierProvider::class, 'courier_provider_id');
     }
+
+    public function getDisplayNameAttribute(): string
+    {
+        return $this->name ?: ($this->user?->profile?->shop_name ?: 'Business pickup location');
+    }
 }

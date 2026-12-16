@@ -5,7 +5,6 @@ namespace App\Services\Courier;
 use App\Models\CourierPickupLocation;
 use App\Models\CourierProvider;
 use App\Models\Shipment;
-use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -156,11 +155,11 @@ class DelhiveryProvider implements CourierProviderInterface
         return (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '0', 2, '0');
     }
 
-    public function registerPickup(CourierProvider $provider, User $agent, string $warehouseName): array
+    public function registerPickup(CourierProvider $provider, CourierPickupLocation $location): array
     {
         $this->mutationAllowed();
-        $profile = $agent->profile;
-        $body = ['phone' => $agent->mobile, 'city' => $profile->city, 'name' => $warehouseName, 'pin' => $profile->pincode, 'address' => $profile->shop_address, 'country' => 'India', 'email' => $agent->email, 'registered_name' => $warehouseName, 'return_address' => $profile->shop_address, 'return_pin' => $profile->pincode, 'return_city' => $profile->city, 'return_state' => $profile->state, 'return_country' => 'India'];
+        $name = $location->user ? 'PI-'.$location->user_id : ($location->name ?: $location->display_name);
+        $body = ['phone' => $location->phone, 'city' => $location->city, 'name' => $name, 'pin' => $location->pincode, 'address' => $location->address, 'country' => 'India', 'email' => $location->email, 'registered_name' => $name, 'return_address' => $location->address, 'return_pin' => $location->pincode, 'return_city' => $location->city, 'return_state' => $location->state, 'return_country' => 'India'];
         try {
             $r = $this->client($provider)->post($this->url($provider, '/api/backend/clientwarehouse/create/'), $body);
         } catch (\Throwable $e) {
@@ -169,11 +168,11 @@ class DelhiveryProvider implements CourierProviderInterface
             return ['status' => 'uncertain'];
         }
         if ($r->successful() && $r->json('success') === true) {
-            return ['status' => 'success', 'external_id' => $warehouseName];
+            return ['status' => 'success', 'external_id' => $name];
         }
         $this->logFailure('warehouse', $r->status());
 
-        return ['status' => 'uncertain'];
+        return ['status' => 'failure', 'error' => $r->json('remark') ?: $r->json('message') ?: 'Delhivery rejected the pickup location.'];
     }
 
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array

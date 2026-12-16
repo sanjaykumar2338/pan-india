@@ -11,6 +11,7 @@ use App\Models\Shipment;
 use App\Models\User;
 use App\Models\WalletTransaction;
 use App\Services\Courier\BookingService;
+use App\Services\Courier\DelhiveryProvider;
 use App\Services\Courier\PickupLocationService;
 use App\Services\Courier\PickupRequestService;
 use App\Services\Wallet\WalletService;
@@ -83,7 +84,7 @@ class DelhiveryIntegrationTest extends TestCase
     {
         [, $provider] = $this->setupCourier();
         Http::fake(['*/c/api/pin-codes/json/*' => Http::response(['delivery_codes' => [['postal_code' => ['pin' => 110001, 'pre_paid' => 'Y', 'remarks' => 'Embargo']]]])]);
-        $this->assertFalse(app(\App\Services\Courier\DelhiveryProvider::class)->serviceable($provider, '110001'));
+        $this->assertFalse(app(DelhiveryProvider::class)->serviceable($provider, '110001'));
     }
 
     public function test_admin_can_manually_verify_delhivery_without_mutations(): void
@@ -247,6 +248,32 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertNull($pickup->fresh()->active_key);
         app(PickupRequestService::class)->request($agent, $data);
         $this->assertSame(2, PickupRequest::count());
+    }
+
+    public function test_admin_can_create_and_edit_a_business_pickup_location_without_registering_it(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'enabled' => false, 'environment' => 'sandbox']);
+        $data = ['name' => 'OM SAI MOBILE', 'contact_person' => 'Subhash Kumar', 'phone' => '9892318774', 'email' => 'pickup@example.test', 'address' => 'Tathawade Chowk', 'city' => 'Pimpri-Chinchwad', 'state' => 'Maharashtra', 'pincode' => '411103'];
+
+        $this->actingAs($admin)->post(route('admin.pickup-locations.store'), $data)->assertRedirect();
+        $location = CourierPickupLocation::firstOrFail();
+        $this->assertNull($location->user_id);
+        $this->assertSame('not_registered', $location->status);
+
+        $this->actingAs($admin)->patch(route('admin.pickup-locations.update', $location), array_merge($data, ['name' => 'OM SAI MOBILE UPDATED']))->assertRedirect();
+        $this->assertSame('OM SAI MOBILE UPDATED', $location->fresh()->name);
+        $this->actingAs($admin)->post(route('admin.pickup-locations.store'), array_merge($data, ['name' => 'OM SAI MOBILE UPDATED']))->assertSessionHasErrors('name');
+    }
+
+    public function test_agent_booking_form_lists_registered_business_pickups(): void
+    {
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        AgentProfile::create(['user_id' => $agent->id, 'shop_name' => 'Agent Shop', 'shop_address' => 'Main Road', 'city' => 'Pimpri', 'state' => 'Maharashtra', 'pincode' => '411103']);
+        $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'enabled' => true, 'api_token' => 'test-token', 'client_name' => 'CLIENT', 'environment' => 'sandbox']);
+        CourierPickupLocation::create(['courier_provider_id' => $provider->id, 'status' => 'registered', 'name' => 'Business Hub', 'contact_person' => 'Contact', 'phone' => '9892318774', 'email' => 'hub@example.test', 'address' => 'Hub Road', 'city' => 'Pimpri', 'state' => 'Maharashtra', 'pincode' => '411103', 'external_id' => 'Business Hub']);
+
+        $this->actingAs($agent)->get(route('agent.book-parcel'))->assertOk()->assertSee('Business Hub')->assertSee('Select a registered pickup');
     }
 
     public function test_agent_cannot_resolve_uncertain_booking_and_admin_can(): void

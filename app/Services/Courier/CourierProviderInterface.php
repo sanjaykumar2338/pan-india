@@ -5,7 +5,6 @@ namespace App\Services\Courier;
 use App\Models\CourierPickupLocation;
 use App\Models\CourierProvider;
 use App\Models\Shipment;
-use App\Models\User;
 
 interface CourierProviderInterface
 {
@@ -17,7 +16,7 @@ interface CourierProviderInterface
 
     public function estimate(CourierProvider $provider, string $origin, string $destination, int $weightGrams): int;
 
-    public function registerPickup(CourierProvider $provider, User $agent, string $warehouseName): array;
+    public function registerPickup(CourierProvider $provider, CourierPickupLocation $location): array;
 
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array;
 
