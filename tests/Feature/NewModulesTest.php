@@ -2,14 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Models\CourierProvider;
 use App\Models\CommissionSetting;
+use App\Models\CourierProvider;
+use App\Models\PaymentTransaction;
 use App\Models\Shipment;
 use App\Models\SupportTicket;
-use App\Models\PaymentTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -21,10 +20,11 @@ class NewModulesTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $this->actingAs($admin)->post(route('admin.staff.store'), [
-            'name' => 'Support Desk', 'email' => 'support@example.test', 'role' => 'support_ndr',
+            'name' => 'Support Desk', 'email' => 'support@example.test', 'mobile' => '9000000011', 'role' => 'support_ndr',
             'permissions' => ['support.manage'], 'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
         ])->assertRedirect();
         $staff = User::where('email', 'support@example.test')->firstOrFail();
+        $this->assertSame('9000000011', $staff->mobile);
         $this->actingAs($staff)->get(route('admin.support'))->assertOk();
         $this->actingAs($staff)->get(route('admin.calculator'))->assertForbidden();
         $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
@@ -42,6 +42,19 @@ class NewModulesTest extends TestCase
             'name' => 'Duplicate Mobile', 'email' => 'duplicate-mobile@example.test', 'mobile' => '9000000001', 'role' => 'operations',
             'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
         ])->assertSessionHasErrors('mobile')->assertRedirect();
+    }
+
+    public function test_staff_creation_rejects_duplicate_email_with_validation(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        User::factory()->create(['email' => 'existing@example.test', 'role' => 'agent', 'status' => 'active']);
+
+        $this->actingAs($admin)->post(route('admin.staff.store'), [
+            'name' => 'Duplicate Email', 'email' => 'existing@example.test', 'mobile' => '9000000012', 'role' => 'operations',
+            'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
+        ])->assertRedirect()->assertSessionHasErrors(['email' => 'This email address is already registered with another account.']);
+
+        $this->assertDatabaseMissing('users', ['mobile' => '9000000012']);
     }
 
     public function test_ndr_reattempt_uses_manual_fallback_and_blocks_duplicates(): void
