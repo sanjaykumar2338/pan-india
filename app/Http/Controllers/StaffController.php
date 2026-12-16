@@ -24,7 +24,7 @@ class StaffController extends Controller
     public function store(Request $request)
     {
         $data = $request->validate(
-            ['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')], 'role' => ['required', Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))], 'password' => 'required|string|min:8|confirmed'],
+            ['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->where(fn ($query) => $query->whereIn('role', array_keys(self::ROLES)))], 'role' => ['required', Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))], 'password' => 'required|string|min:8|confirmed'],
             ['email.unique' => 'This email address is already registered with another account.', 'mobile.unique' => 'This mobile number is already registered with another account.']
         );
 
@@ -53,7 +53,7 @@ class StaffController extends Controller
     public function update(Request $request, User $staff)
     {
         abort_unless($staff->isStaff(), 404);
-        $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($staff->id)], 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
+        $data = $request->validate(['name' => 'required|string|max:100', 'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($staff->id)], 'mobile' => ['nullable', 'string', 'max:20', Rule::unique('users', 'mobile')->ignore($staff->id)->where(fn ($query) => $query->whereIn('role', array_keys(self::ROLES)))], 'role' => [Rule::in(array_keys(self::ROLES))], 'permissions' => 'nullable|array', 'permissions.*' => [Rule::in(array_keys(self::PERMISSIONS))]]);
         $staff->update(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'] ?? null, 'role' => $data['role'], 'permissions' => array_values($data['permissions'] ?? [])]);
 
         return back()->with('status', 'Staff account updated.');

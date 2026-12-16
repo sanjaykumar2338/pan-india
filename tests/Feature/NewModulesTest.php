@@ -34,12 +34,25 @@ class NewModulesTest extends TestCase
         $this->assertSame('resolved', $ticket->fresh()->status);
     }
 
-    public function test_staff_creation_rejects_duplicate_mobile_with_validation(): void
+    public function test_staff_creation_allows_mobile_used_by_an_agent(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         User::factory()->create(['role' => 'agent', 'status' => 'active', 'mobile' => '9000000001']);
         $this->actingAs($admin)->post(route('admin.staff.store'), [
-            'name' => 'Duplicate Mobile', 'email' => 'duplicate-mobile@example.test', 'mobile' => '9000000001', 'role' => 'operations',
+            'name' => 'Operations Staff', 'email' => 'operations@example.test', 'mobile' => '9000000001', 'role' => 'operations',
+            'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('users', ['email' => 'operations@example.test', 'mobile' => '9000000001', 'role' => 'operations']);
+    }
+
+    public function test_staff_creation_rejects_duplicate_mobile_with_another_staff_account(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        User::factory()->create(['role' => 'operations', 'status' => 'active', 'mobile' => '9000000003']);
+
+        $this->actingAs($admin)->post(route('admin.staff.store'), [
+            'name' => 'Duplicate Mobile', 'email' => 'duplicate-mobile@example.test', 'mobile' => '9000000003', 'role' => 'finance',
             'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
         ])->assertSessionHasErrors('mobile')->assertRedirect();
     }
