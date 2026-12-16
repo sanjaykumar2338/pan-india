@@ -211,4 +211,5 @@
   <line x1="8" x2="8" y1="18" y2="18" />
   <line x1="12" x2="12" y1="18" y2="18" />
   <line x1="16" x2="16" y1="18" y2="18" /></symbol>
+<symbol id="messages-square" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" /><path d="M8 9h8M8 13h5" /></symbol>
 </svg>

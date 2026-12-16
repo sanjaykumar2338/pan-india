@@ -32,6 +32,7 @@ class NewModulesTest extends TestCase
         $ticket = SupportTicket::firstOrFail();
         $this->actingAs($staff)->patch(route('admin.support.update', $ticket), ['status' => 'resolved', 'admin_reply' => 'Resolved'])->assertRedirect();
         $this->assertSame('resolved', $ticket->fresh()->status);
+        $this->actingAs($agent)->get(route('agent.support'))->assertSee('Admin reply')->assertSee('Resolved');
     }
 
     public function test_staff_creation_allows_mobile_used_by_an_agent(): void
@@ -119,8 +120,20 @@ class NewModulesTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'read-only-token', 'environment' => 'production']);
         CommissionSetting::create(['courier_provider_id' => $provider->id, 'type' => 'fixed', 'fixed_paise' => 2500]);
-        $this->actingAs($admin)->post(route('admin.calculator'), ['origin' => '110001', 'destination' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'payment_mode' => 'Pre-paid'])->assertOk()->assertSee('Final shipping price');
+        $this->actingAs($admin)->post(route('admin.calculator'), ['origin' => '110001', 'destination' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'payment_mode' => 'Pre-paid'])->assertOk()->assertSee('Final shipping price')->assertSee('Origin')->assertSee('110001')->assertSee('500 grams');
         Http::assertSentCount(3);
+    }
+
+    public function test_new_module_navigation_is_available_to_admins_and_agents(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+
+        $this->actingAs($admin)->get(route('admin.dashboard'))->assertSee('Support Tickets')->assertSee('NDR Management')->assertSee('RTO Management');
+        $this->actingAs($agent)->get(route('agent.dashboard'))->assertSee('Support Tickets')->assertSee('NDR Management')->assertSee('RTO Management');
+        $this->actingAs($admin)->get(route('admin.support'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.ndr'))->assertOk();
+        $this->actingAs($admin)->get(route('admin.rto'))->assertOk();
     }
 
     public function test_completed_recharge_has_downloadable_pdf_receipt(): void

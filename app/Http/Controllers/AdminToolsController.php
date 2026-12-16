@@ -14,8 +14,10 @@ class AdminToolsController extends Controller
     {
         $quote = null;
         $error = null;
+        $input = [];
         if ($request->isMethod('post')) {
             $data = $request->validate(['origin' => 'required|regex:/^[1-9][0-9]{5}$/', 'destination' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000', 'length_cm' => 'required|integer|min:1|max:500', 'width_cm' => 'required|integer|min:1|max:500', 'height_cm' => 'required|integer|min:1|max:500', 'payment_mode' => 'required|in:Pre-paid']);
+            $input = $data;
             $provider = CourierProvider::where('code', 'delhivery')->whereNotNull('api_token')->first();
             if (! $provider) {
                 $error = 'Delhivery is not configured for read-only calculation.';
@@ -30,6 +32,6 @@ class AdminToolsController extends Controller
             }
         }
 
-        return view('admin.calculator', compact('quote', 'error'));
+        return view('admin.calculator', compact('quote', 'error', 'input'));
     }
 }

@@ -2,16 +2,18 @@
     $groups = $user->role === 'super_admin' ? [
         'Workspace' => [['Overview','dashboard','panels-top-left'], ['Agents','agents','users-round'], ['KYC approvals','agents','badge-check']],
         'Operations' => [['Parcels','parcels','package'], ['Pincode calculator','calculator','calculator'], ['Inward parcels','inward','log-in'], ['Outward handovers','outward','log-out'], ['Shipping labels','labels','scan-barcode'], ['Pickup locations','pickup-locations','map-pin'], ['Pickup requests','pickup-requests','calendar-clock']],
+        'Customer care' => [['Support Tickets','support','messages-square'], ['NDR Management','ndr','triangle-alert'], ['RTO Management','rto','rotate-ccw']],
         'Finance' => [['Wallets','wallets','wallet'], ['Transactions','transactions','arrow-left-right'], ['Commission settings','commissions','percent'], ['Reports','reports','chart-no-axes-combined']],
         'Administration' => [['Courier APIs','providers','cable'], ['Business settings','settings','settings-2'], ['Manage staff','staff','users-round']],
     ] : ($user->isStaff() ? array_filter([
         'Workspace' => $user->hasPermission('calculator.view') ? [['Pincode calculator','calculator','calculator']] : [],
         'Operations' => $user->hasPermission('ndr.manage') ? [['NDR management','ndr','triangle-alert'], ['RTO management','rto','rotate-ccw']] : [],
-        'Support' => $user->hasPermission('support.manage') ? [['Support inbox','support','messages-square']] : [],
+        'Support' => $user->hasPermission('support.manage') ? [['Support Tickets','support','messages-square']] : [],
     ], fn ($links) => count($links)) : ($user->isActiveAgent() ? [
         'Workspace' => [['Overview','dashboard','panels-top-left'], ['Book a parcel','book-parcel','package-plus']],
-        'Operations' => [['Shipments','shipments','truck'], ['Inward entry','inward','log-in'], ['Outward entry','outward','log-out'], ['Pickup request','pickup-request','calendar-clock'], ['Shipping labels','labels','scan-barcode']],
+        'Operations' => [['Shipments','shipments','truck'], ['Inward entry','inward','log-in'], ['Outward entry','outward','log-out'], ['Pickup request','pickup-request','calendar-clock'], ['Shipping labels','labels','scan-barcode'], ['NDR Management','ndr','triangle-alert'], ['RTO Management','rto','rotate-ccw']],
         'Finance' => [['Wallet','wallet','wallet'], ['Transactions','transactions','arrow-left-right'], ['Reports','reports','chart-no-axes-combined']],
+        'Support' => [['Support Tickets','support','messages-square']],
         'Account' => [['My profile','profile','circle-user-round']],
     ] : ['Account' => [['Application status','status','badge-check']]]));
     $prefix = $user->isAdmin() ? 'admin.' : 'agent.';
