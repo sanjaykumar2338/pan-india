@@ -22,7 +22,7 @@ class NewModulesTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $this->actingAs($admin)->post(route('admin.staff.store'), [
             'name' => 'Support Desk', 'email' => 'support@example.test', 'role' => 'support_ndr',
-            'permissions' => ['support.manage'], 'password' => 'LongPassword#123', 'password_confirmation' => 'LongPassword#123',
+            'permissions' => ['support.manage'], 'password' => 'Pass1234', 'password_confirmation' => 'Pass1234',
         ])->assertRedirect();
         $staff = User::where('email', 'support@example.test')->firstOrFail();
         $this->actingAs($staff)->get(route('admin.support'))->assertOk();
