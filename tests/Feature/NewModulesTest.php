@@ -33,7 +33,13 @@ class NewModulesTest extends TestCase
         $ticket = SupportTicket::firstOrFail();
         $this->actingAs($staff)->patch(route('admin.support.update', $ticket), ['status' => 'resolved', 'admin_reply' => 'Resolved'])->assertRedirect();
         $this->assertSame('resolved', $ticket->fresh()->status);
-        $this->actingAs($agent)->get(route('agent.support'))->assertSee('Admin reply')->assertSee('Resolved');
+        $this->actingAs($staff)->get(route('admin.support.show', $ticket))->assertOk()->assertSee('Ticket information')->assertSee('Resolved');
+        $this->actingAs($agent)->get(route('agent.support.show', $ticket))->assertSee('Resolved')->assertSee('Support Desk');
+        $this->actingAs($agent)->post(route('agent.support.reply', $ticket), ['message' => 'Here is a follow-up.'])->assertRedirect();
+        $this->actingAs($staff)->post(route('admin.support.reply', $ticket), ['message' => 'We are checking this now.'])->assertRedirect();
+        $this->actingAs($staff)->patch(route('admin.support.update', $ticket), ['status' => 'in_progress'])->assertRedirect();
+        $this->assertSame('in_progress', $ticket->fresh()->status);
+        $this->assertCount(4, $ticket->fresh()->messages);
     }
 
     public function test_staff_creation_allows_mobile_used_by_an_agent(): void

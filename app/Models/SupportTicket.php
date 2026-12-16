@@ -10,4 +10,5 @@ class SupportTicket extends Model
 
     public function user() { return $this->belongsTo(User::class); }
     public function repliedBy() { return $this->belongsTo(User::class, 'replied_by'); }
+    public function messages() { return $this->hasMany(SupportTicketMessage::class)->oldest(); }
 }

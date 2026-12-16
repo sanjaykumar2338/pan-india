@@ -91,6 +91,8 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
 Route::middleware(['auth', StaffActivity::class])->prefix('admin')->name('admin.')->group(function () {
     Route::match(['get', 'post'], '/calculator', [AdminToolsController::class, 'calculator'])->middleware(RequirePermission::class.':calculator.view')->name('calculator');
     Route::get('/support', [SupportController::class, 'adminIndex'])->middleware(RequirePermission::class.':support.manage')->name('support');
+    Route::get('/support/{ticket}', [SupportController::class, 'adminShow'])->middleware(RequirePermission::class.':support.manage')->name('support.show');
+    Route::post('/support/{ticket}/reply', [SupportController::class, 'reply'])->middleware(RequirePermission::class.':support.manage')->name('support.reply');
     Route::patch('/support/{ticket}', [SupportController::class, 'update'])->middleware(RequirePermission::class.':support.manage')->name('support.update');
     Route::get('/ndr', [NdrController::class, 'adminNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr');
     Route::post('/ndr/{shipment}/record', [NdrController::class, 'markNdr'])->middleware(RequirePermission::class.':ndr.manage')->name('ndr.record');
@@ -130,6 +132,8 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::get('/wallet/recharges/{payment}/receipt', [WalletReceiptController::class, 'download'])->name('wallet.recharge.receipt');
     Route::get('/support', [SupportController::class, 'agentIndex'])->name('support');
     Route::post('/support', [SupportController::class, 'store'])->name('support.store');
+    Route::get('/support/{ticket}', [SupportController::class, 'agentShow'])->name('support.show');
+    Route::post('/support/{ticket}/reply', [SupportController::class, 'reply'])->name('support.reply');
     Route::get('/ndr', [NdrController::class, 'agentNdr'])->name('ndr');
     Route::post('/ndr/{shipment}/reattempt', [NdrController::class, 'reattempt'])->name('ndr.reattempt');
     Route::post('/ndr/{shipment}/sync', [NdrController::class, 'syncTracking'])->name('ndr.sync');
