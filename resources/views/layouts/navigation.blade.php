@@ -3,7 +3,7 @@
         'Workspace' => [['Overview','dashboard','panels-top-left'], ['Agents','agents','users-round'], ['KYC approvals','agents','badge-check']],
         'Operations' => [['Parcels','parcels','package'], ['Inward parcels','inward','log-in'], ['Outward handovers','outward','log-out'], ['Shipping labels','labels','scan-barcode'], ['Pickup locations','pickup-locations','map-pin'], ['Pickup requests','pickup-requests','calendar-clock']],
         'Finance' => [['Wallets','wallets','wallet'], ['Transactions','transactions','arrow-left-right'], ['Commission settings','commissions','percent'], ['Reports','reports','chart-no-axes-combined']],
-        'Administration' => [['Courier APIs','providers','cable'], ['Business settings','settings','settings-2'], ['Manage staff','staff','user-cog']],
+        'Administration' => [['Courier APIs','providers','cable'], ['Business settings','settings','settings-2'], ['Manage staff','staff','users-round']],
     ] : ($user->isStaff() ? array_filter([
         'Workspace' => $user->hasPermission('calculator.view') ? [['Pincode calculator','calculator','calculator']] : [],
         'Operations' => $user->hasPermission('ndr.manage') ? [['NDR management','ndr','triangle-alert'], ['RTO management','rto','rotate-ccw']] : [],
