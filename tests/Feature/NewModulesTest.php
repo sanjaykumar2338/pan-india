@@ -70,6 +70,20 @@ class NewModulesTest extends TestCase
         $this->assertDatabaseMissing('users', ['mobile' => '9000000012']);
     }
 
+    public function test_staff_edit_form_is_prefilled_and_keeps_permissions(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $staff = User::factory()->create(['name' => 'Operations Desk', 'email' => 'desk@example.test', 'mobile' => '9000000013', 'role' => 'operations', 'permissions' => ['operations.view']]);
+
+        $this->actingAs($admin)->get(route('admin.staff', ['edit' => $staff->id]))
+            ->assertOk()
+            ->assertSee('Edit staff account')
+            ->assertSee('value="Operations Desk"', false)
+            ->assertSee('value="desk@example.test"', false)
+            ->assertSee('value="9000000013"', false)
+            ->assertSee('name="permissions[]" value="operations.view" checked', false);
+    }
+
     public function test_ndr_reattempt_uses_manual_fallback_and_blocks_duplicates(): void
     {
         config(['services.delhivery.mutations_enabled' => false]);

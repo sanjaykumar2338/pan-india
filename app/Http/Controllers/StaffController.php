@@ -18,7 +18,12 @@ class StaffController extends Controller
 
     public function index()
     {
-        return view('admin.staff', ['staff' => User::whereIn('role', array_keys(self::ROLES))->latest()->paginate(20), 'roles' => self::ROLES, 'permissions' => self::PERMISSIONS]);
+        $staff = User::whereIn('role', array_keys(self::ROLES))->latest()->paginate(20);
+        $editing = request()->filled('edit')
+            ? User::whereIn('role', array_keys(self::ROLES))->findOrFail(request('edit'))
+            : null;
+
+        return view('admin.staff', ['staff' => $staff, 'editing' => $editing, 'roles' => self::ROLES, 'permissions' => self::PERMISSIONS]);
     }
 
     public function store(Request $request)
