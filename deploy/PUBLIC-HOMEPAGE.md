@@ -54,3 +54,9 @@ After uploading the rebuilt package, run the deployment commands above, includin
 - Public tracking accepts POST /track, validates AWBs and limits requests to 10/minute/IP. It never calls the provider for AWBs absent from local shipments. It exposes only standardized statuses and timestamps, excluding scan instructions, locations, names, addresses and financial data.
 - Login POST endpoints are limited to 5/minute/IP. /login admits agents; /admin-access admits active Super Admin and staff roles. Existing permission middleware remains in place.
 - Policies: /privacy-policy, /terms-and-conditions, /refund-cancellation-policy.
+
+## Coverage update — approval required for legal wording
+
+Homepage marketing and its SEO description now state 19,000+ pincodes. The client-supplied Terms & Conditions, section 4 (Limitation of Liability), still states 27,000+ pincodes. That legal wording and its import snapshot are unchanged pending client approval. After approval, update the published Terms & Conditions through Business Settings; do not rerun or edit the historical import migration.
+
+Deploy the rebuilt package and rebuild Blade caches. This coverage-only change needs no database migration or environment-setting update.
