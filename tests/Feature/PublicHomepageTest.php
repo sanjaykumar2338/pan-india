@@ -27,7 +27,7 @@ class PublicHomepageTest extends TestCase
                 ->assertSee('whatsapp-support')
                 ->assertDontSee('/admin-access');
             if ($path !== '/') {
-                $response->assertSee('Draft — pending client approval');
+                $response->assertDontSee('Draft — pending client approval');
             }
         }
         foreach (['public_phone', 'public_whatsapp'] as $key) {
@@ -42,7 +42,9 @@ class PublicHomepageTest extends TestCase
         $drafts = [];
         foreach (PublicController::POLICIES as $slug => $title) {
             $drafts[$slug] = 'Preserved draft for '.$title;
-            SystemSetting::create(['key' => $slug, 'value' => $drafts[$slug]]);
+            SystemSetting::updateOrCreate(['key' => $slug], ['value' => $drafts[$slug]]);
+            SystemSetting::updateOrCreate(['key' => $slug.'_format'], ['value' => 'text']);
+            SystemSetting::updateOrCreate(['key' => $slug.'_status'], ['value' => 'draft']);
         }
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200',
@@ -105,7 +107,7 @@ class PublicHomepageTest extends TestCase
 
     public function test_only_admin_can_edit_public_settings_and_policy_text_is_escaped(): void
     {
-        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210', 'privacy-policy' => '<script>alert(1)</script>'];
+        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210', 'privacy-policy' => '<script>alert(1)</script>', 'privacy-policy_format' => 'text'];
         $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
         $this->actingAs($agent)->put('/admin/settings', $data)->assertForbidden();
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);

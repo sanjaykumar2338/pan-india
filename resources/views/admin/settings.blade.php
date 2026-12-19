@@ -11,12 +11,16 @@
     </div>
     <p class="text-sm text-slate-500">{{ $settings['currency']??'INR' }} · {{ $settings['timezone']??'Asia/Kolkata' }}</p>
     <h2>Public website</h2>
-    <p>Leave numbers empty to hide them. WhatsApp requires country code and digits only. Policy content is plain text, pending client approval.</p>
+    <p>Leave numbers empty to hide them. WhatsApp requires country code and digits only. Policy content supports plain text or safe HTML (headings, paragraphs and lists). Mark content final only after client approval.</p>
     @foreach(['public_brand' => 'Public brand name', 'public_email' => 'Support email', 'public_address' => 'Office address', 'public_phone' => 'Support phone', 'public_whatsapp' => 'WhatsApp number'] as $key => $label)
     <label class="block">{{ $label }}<input class="field" name="{{ $key }}" value="{{ old($key,$settings[$key]??'') }}"></label>
     @endforeach
     @foreach(\App\Http\Controllers\PublicController::POLICIES as $key => $label)
-    <label class="block">{{ $label }} — draft<textarea class="field" name="{{ $key }}" rows="6">{{ old($key,$settings[$key]??\App\Http\Controllers\PublicController::draft($key)) }}</textarea></label>
+    <label class="block">{{ $label }}<textarea class="field" name="{{ $key }}" rows="6">{{ old($key,$settings[$key]??\App\Http\Controllers\PublicController::draft($key)) }}</textarea></label>
+    <div class="grid gap-4 sm:grid-cols-2">
+        <label>Content format<select class="field" name="{{ $key }}_format">@foreach(['text' => 'Plain text', 'html' => 'HTML'] as $value => $text)<option value="{{ $value }}" @selected(old($key.'_format',$settings[$key.'_format']??'text')===$value)>{{ $text }}</option>@endforeach</select></label>
+        <label>Approval status<select class="field" name="{{ $key }}_status">@foreach(['draft' => 'Draft — pending approval', 'final' => 'Final — client approved'] as $value => $text)<option value="{{ $value }}" @selected(old($key.'_status',$settings[$key.'_status']??'draft')===$value)>{{ $text }}</option>@endforeach</select></label>
+    </div>
     @endforeach
     <button class="btn">Save settings</button>
 </form>

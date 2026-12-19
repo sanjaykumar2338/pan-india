@@ -6,6 +6,7 @@ use App\Models\CourierProvider;
 use App\Models\Shipment;
 use App\Models\SystemSetting;
 use App\Services\Courier\DelhiveryProvider;
+use App\Support\PolicyHtml;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -34,7 +35,17 @@ class PublicController extends Controller
 
     public function policy(string $policy)
     {
-        return view('public.policy', ['contacts' => $this->settings(), 'title' => self::POLICIES[$policy], 'content' => SystemSetting::where('key', $policy)->value('value') ?: self::draft($policy)]);
+        $settings = SystemSetting::whereIn('key', [$policy, $policy.'_format', $policy.'_status'])->pluck('value', 'key');
+        $content = $settings[$policy] ?? self::draft($policy);
+        $html = ($settings[$policy.'_format'] ?? 'text') === 'html';
+
+        return view('public.policy', [
+            'contacts' => $this->settings(),
+            'title' => self::POLICIES[$policy],
+            'content' => $html ? PolicyHtml::sanitize($content) : $content,
+            'html' => $html,
+            'final' => ($settings[$policy.'_status'] ?? 'draft') === 'final',
+        ]);
     }
 
     public function track(Request $request, DelhiveryProvider $courier)

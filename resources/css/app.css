@@ -278,3 +278,18 @@
 @media (max-width: 700px) {
     .public-site .whatsapp-support { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 12px 16px; font-size: 13px; }
 }
+
+.policy-document { max-width: 900px; margin: auto; overflow-wrap: anywhere; }
+.policy-document h1 { color: #0B3B8C; margin-bottom: 8px; }
+.policy-document h2 { font-size: 22px; margin: 28px 0 12px; }
+.policy-document h3, .policy-document h4 { margin: 20px 0 10px; }
+.policy-document p { margin-bottom: 14px; }
+.policy-document ul, .policy-document ol { padding-left: 24px; margin-bottom: 18px; }
+.policy-document ul { list-style: disc; }
+.policy-document ol { list-style: decimal; }
+.policy-document li { margin-bottom: 8px; }
+.policy-document .updated { color: #64748b; font-size: 13px; border-bottom: 1px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 24px; }
+.policy-document .contact-box { background: #f1f5f9; padding: 20px; border-left: 4px solid #0B3B8C; border-radius: 8px; margin-top: 20px; }
+.policy-document .contact-box p:last-child { margin-bottom: 0; }
+.policy-document a { color: #0B3B8C; text-decoration: underline; }
+@media (max-width: 700px) { .policy-document h1 { font-size: 30px; } }
