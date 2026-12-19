@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans,sans-serif;font-size:10px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #ddd;padding:5px;text-align:left}h1{font-size:18px}h2{font-size:13px}</style></head><body>
+<html><head><meta charset="utf-8"><style>body{font-family:DejaVu Sans,sans-serif;font-size:10px}table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid #ddd;padding:5px;text-align:left}h1{font-size:18px}h2{font-size:13px}</style></head><body><div style="text-align:center;margin-bottom:12px"><x-logo :document="true" style="width:180px;height:auto" /></div>
 <h1>Financial report</h1>
 <p>{{ $filters['from'] }} to {{ $filters['to'] }} · Confirmed transactions</p>
 <table>@foreach($summary as $label=>$value)<tr><th>{{ str_replace('_',' ',ucfirst($label)) }}</th><td>{{ in_array($label,['bookings','inward','outward']) ? $value : '₹'.number_format($value/100,2) }}</td></tr>@endforeach</table>

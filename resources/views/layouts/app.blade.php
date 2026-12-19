@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
-    <link rel="alternate icon" href="{{ asset('favicon.svg') }}">
+    <link rel="icon" href="{{ asset(config('branding.favicon')) }}">
+    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
     <meta name="theme-color" content="#0f172a">
     @php $appName = \App\Models\SystemSetting::where('key','app_name')->value('value') ?? 'Courier Portal'; @endphp
     <title>@yield('title','Overview') · {{ $appName }}</title>
@@ -48,7 +48,7 @@
     <main class="auth-shell">
         <aside class="auth-cover"><x-brand :name="$appName"/>
             <div class="cover-title"><span class="cover-line"></span><h2>Your logistics<br>workspace.</h2><p>Manage shipments, pickups and wallet activity across your courier network.</p></div>
-            <div class="cover-foot"><x-icon name="boxes"/>PAN-India courier operations</div>
+            <div class="cover-foot">{{ config('branding.name') }} courier operations</div>
         </aside>
         <section class="auth-panel"><div class="auth-mobile-brand"><x-brand :name="$appName"/></div><div class="auth-form"><x-alerts/>@yield('content')</div></section>
     </main>
