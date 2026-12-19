@@ -10,6 +10,14 @@
         <x-amount name="security_hold_rupees" label="Agent security hold" min="200" :value="$settings['security_hold_paise']??20000"/>
     </div>
     <p class="text-sm text-slate-500">{{ $settings['currency']??'INR' }} · {{ $settings['timezone']??'Asia/Kolkata' }}</p>
+    <h2>Public website</h2>
+    <p>Leave numbers empty to hide them. WhatsApp requires country code and digits only. Policy content is plain text, pending client approval.</p>
+    @foreach(['public_phone' => 'Support phone', 'public_whatsapp' => 'WhatsApp number'] as $key => $label)
+    <label class="block">{{ $label }}<input class="field" name="{{ $key }}" value="{{ old($key,$settings[$key]??'') }}"></label>
+    @endforeach
+    @foreach(\App\Http\Controllers\PublicController::POLICIES as $key => $label)
+    <label class="block">{{ $label }} — draft<textarea class="field" name="{{ $key }}" rows="6">{{ old($key,$settings[$key]??\App\Http\Controllers\PublicController::draft($key)) }}</textarea></label>
+    @endforeach
     <button class="btn">Save settings</button>
 </form>
 @endsection

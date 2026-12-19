@@ -23,16 +23,14 @@ use App\Http\Middleware\StaffActivity;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razorpay.webhook');
-Route::get('/', function () {
-    if (! auth()->check()) return redirect()->route('login');
-    $user = auth()->user();
-    if ($user->role === 'super_admin') return redirect()->route('admin.dashboard');
-    if ($user->isStaff()) return redirect()->route($user->hasPermission('calculator.view') ? 'admin.calculator' : ($user->hasPermission('support.manage') ? 'admin.support' : ($user->hasPermission('ndr.manage') ? 'admin.ndr' : 'agent.status')));
-    return redirect()->route($user->isActiveAgent() ? 'agent.dashboard' : 'agent.status');
-});
+Route::get('/', [\App\Http\Controllers\PublicController::class, 'home'])->name('home');
+Route::post('/track', [\App\Http\Controllers\PublicController::class, 'track'])->middleware('throttle:10,1')->name('public.track');
+Route::get('/{policy}', [\App\Http\Controllers\PublicController::class, 'policy'])->whereIn('policy', ['privacy-policy', 'terms-and-conditions', 'refund-cancellation-policy'])->name('public.policy');
 Route::middleware('guest')->group(function () {
+    Route::get('/admin-access', [AuthController::class, 'loginForm'])->name('admin.login');
+    Route::post('/admin-access', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('admin.login.store');
     Route::get('/login', [AuthController::class, 'loginForm'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->name('login.store');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.store');
     Route::get('/register', [AuthController::class, 'registerForm'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->name('register.store');
     Route::get('/forgot-password', [AuthController::class, 'forgotForm'])->name('password.request');

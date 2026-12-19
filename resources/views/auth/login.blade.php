@@ -1,8 +1,8 @@
 @extends('layouts.app')
 @section('title','Sign in')
 @section('content')
-<div class="auth-heading"><span class="auth-icon"><x-icon name="log-in"/></span><h1>Welcome back</h1><p>Sign in to your courier workspace.</p></div>
-<form class="form-stack" method="post" action="{{ route('login.store') }}">
+<div class="auth-heading"><span class="auth-icon"><x-icon name="log-in"/></span><h1>{{ $adminAccess ? 'Staff sign in' : 'Agent sign in' }}</h1><p>Sign in to your courier workspace.</p></div>
+<form class="form-stack" method="post" action="{{ route($adminAccess ? 'admin.login.store' : 'login.store') }}">
     @csrf
     <div><label for="email" class="label">Email address</label><input id="email" class="field" type="email" name="email" autocomplete="username" value="{{ old('email') }}" placeholder="you@company.com" required autofocus></div>
     <x-password/>

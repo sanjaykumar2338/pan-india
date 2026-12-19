@@ -77,7 +77,7 @@ class PortalTest extends TestCase
     public function test_login_and_logout(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'password' => 'LongPassword#123']);
-        $this->post(route('login.store'), ['email' => $admin->email, 'password' => 'LongPassword#123'])->assertRedirect(route('admin.dashboard'));
+        $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'LongPassword#123'])->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($admin);
         $this->post(route('logout'))->assertRedirect(route('login'));
         $this->assertGuest();
