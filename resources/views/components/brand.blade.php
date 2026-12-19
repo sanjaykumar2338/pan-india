@@ -1,4 +1,4 @@
 @props(['name' => null])
-<div class="brand" aria-label="{{ config('branding.name') }}">
+<a class="brand" href="{{ route('home') }}" aria-label="{{ config('branding.name') }} home">
     <x-logo class="brand-logo" />
-</div>
+</a>

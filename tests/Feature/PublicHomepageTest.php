@@ -15,15 +15,50 @@ class PublicHomepageTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_public_pages_and_hidden_contacts(): void
+    public function test_confirmed_contacts_appear_on_all_public_pages_and_can_be_hidden(): void
     {
-        $this->get('/')->assertOk()->assertSee('27,000+')->assertDontSee('/admin-access')->assertDontSee('tel:')->assertDontSee('wa.me');
-        foreach (array_keys(PublicController::POLICIES) as $slug) {
-            $this->get('/'.$slug)->assertOk()->assertSee('pending client approval');
+        foreach (array_merge(['/'], array_map(fn ($slug) => '/'.$slug, array_keys(PublicController::POLICIES))) as $path) {
+            $response = $this->get($path)->assertOk()
+                ->assertSee('tel:+919511731524', false)
+                ->assertSee('+91 9511731524')
+                ->assertSee('mailto:support@zupomni.com', false)
+                ->assertSee('https://wa.me/919511731524', false)
+                ->assertSee('Near Pulse Hospital, Tathawade Chowk, Pune, Maharashtra – 411033')
+                ->assertSee('whatsapp-support')
+                ->assertDontSee('/admin-access');
+            if ($path !== '/') {
+                $response->assertSee('Draft — pending client approval');
+            }
         }
-        SystemSetting::create(['key' => 'public_phone', 'value' => '+919876543210']);
-        $this->get('/')->assertSee('tel:+919876543210');
+        foreach (['public_phone', 'public_whatsapp'] as $key) {
+            SystemSetting::where('key', $key)->update(['value' => '']);
+        }
+        $this->get('/')->assertDontSee('tel:')->assertDontSee('wa.me')->assertDontSee('class="whatsapp-support"', false);
         $this->get('/register')->assertOk();
+    }
+
+    public function test_admin_contact_updates_reach_homepage_and_all_policies_without_changing_drafts(): void
+    {
+        $drafts = [];
+        foreach (PublicController::POLICIES as $slug => $title) {
+            $drafts[$slug] = 'Preserved draft for '.$title;
+            SystemSetting::create(['key' => $slug, 'value' => $drafts[$slug]]);
+        }
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200',
+            'public_brand' => 'ZUPOMNI Support', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210',
+            'public_email' => 'help@example.com', 'public_address' => 'Updated office <script>alert(1)</script>'];
+        $this->actingAs($admin)->put('/admin/settings', $data)->assertSessionHasNoErrors()->assertRedirect();
+        foreach (array_merge(['/'], array_map(fn ($slug) => '/'.$slug, array_keys($drafts))) as $path) {
+            $this->get($path)->assertSee('ZUPOMNI Support')->assertSee('mailto:help@example.com', false)
+                ->assertSee('tel:+919876543210', false)->assertSee('https://wa.me/919876543210', false)
+                ->assertSee('Updated office &lt;script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
+        }
+        foreach ($drafts as $slug => $content) {
+            $this->get('/'.$slug)->assertSee($content)->assertSee('pending client approval');
+            $this->assertSame($content, SystemSetting::where('key', $slug)->value('value'));
+        }
+        $this->put('/admin/settings', array_merge($data, ['public_email' => 'javascript:bad']))->assertSessionHasErrors('public_email');
     }
 
     public function test_login_endpoints_enforce_roles(): void

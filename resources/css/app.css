@@ -242,3 +242,39 @@
 @media(max-width:700px){.public-wrap{padding-left:20px;padding-right:20px}.public-nav{min-height:78px}.mobile-nav-button{display:block;border:1px solid #cbd5e1;padding:8px 12px;border-radius:6px}.public-nav nav{display:none;position:absolute;top:78px;left:0;right:0;background:#fff;padding:20px;font-size:14px;box-shadow:0 15px 20px #12264220}.public-nav nav.is-open{display:flex;flex-direction:column;align-items:stretch}.public-hero{padding:52px 0}.public-site h1{font-size:34px}.public-hero p{font-size:14px}.desktop-break{display:none}.tracking-form{flex-direction:column}.tracking-form input{width:100%}.services-grid,.agent-card,.footer-grid{grid-template-columns:1fr}.services-section{padding-top:42px}.public-site h2{font-size:27px}.agent-card{padding:28px 23px}.footer-grid{gap:24px}.public-site .eyebrow{font-size:10px}.services-grid article{padding:22px}}
 @media(prefers-reduced-motion:reduce){.public-site *{transition:none!important;scroll-behavior:auto!important}}
 .public-hero{background:linear-gradient(110deg,#0B3B8Cf5,#0B3B8Cdc),url('../images/container-yard.jpg') center/cover}
+
+/* Frame the logo's built-in white margins without changing the brand artwork. */
+.public-nav .public-logo {
+    position: relative;
+    display: block;
+    flex: 0 0 210px;
+    width: 210px;
+    height: 64px;
+    overflow: hidden;
+}
+.public-nav .public-logo img {
+    position: absolute;
+    width: 250px;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+}
+@media (max-width: 900px) {
+    .public-nav .public-logo { flex-basis: 180px; width: 180px; height: 58px; }
+    .public-nav .public-logo img { width: 214px; }
+}
+
+.public-site address { font-style: normal; line-height: 1.8; overflow-wrap: anywhere; }
+.policy-contact { margin-top: 32px; padding-top: 24px; border-top: 1px solid #e1e8f2; }
+.policy-contact h2 { margin-bottom: 16px; font-size: 24px; }
+.policy-contact a { display: block; width: fit-content; color: #0B3B8C; text-decoration: underline; margin: 8px 0; overflow-wrap: anywhere; }
+.footer-grid a { overflow-wrap: anywhere; }
+.public-site .whatsapp-support { position: fixed; right: 24px; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 30; display: flex; align-items: center; gap: 9px; padding: 14px 18px; border-radius: 30px; background: #096b3e; color: white; font-size: 14px; font-weight: 700; box-shadow: 0 4px 20px #0d172b30; transition: background .2s; }
+.public-site .whatsapp-support:hover { background: #075331; }
+.public-site footer { padding-bottom: 80px; }
+@media (max-width: 700px) {
+    .public-site .whatsapp-support { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 12px 16px; font-size: 13px; }
+}

@@ -89,14 +89,14 @@ class SettingsController extends Controller
 
     public function business()
     {
-        return view('admin.settings', ['settings' => SystemSetting::pluck('value', 'key')]);
+        return view('admin.settings', ['settings' => array_replace(config('public'), SystemSetting::pluck('value', 'key')->all())]);
     }
 
     public function saveBusiness(Request $request)
     {
         DisplayAmount::read($request, 'minimum_recharge_rupees', 'minimum_recharge_paise', ['min:500']);
         DisplayAmount::read($request, 'security_hold_rupees', 'security_hold_paise', ['min:200']);
-        $data = $request->validate(['public_phone' => ['nullable', 'regex:/^\+?[0-9]{10,15}$/'], 'public_whatsapp' => ['nullable', 'regex:/^[0-9]{10,15}$/'], 'privacy-policy' => 'nullable|string|max:20000', 'terms-and-conditions' => 'nullable|string|max:20000', 'refund-cancellation-policy' => 'nullable|string|max:20000', 'app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:20000']);
+        $data = $request->validate(['public_brand' => 'sometimes|required|string|max:100', 'public_email' => 'sometimes|required|email|max:254', 'public_address' => 'sometimes|required|string|max:500', 'public_phone' => ['nullable', 'regex:/^\+?[0-9]{10,15}$/'], 'public_whatsapp' => ['nullable', 'regex:/^[0-9]{10,15}$/'], 'privacy-policy' => 'nullable|string|max:20000', 'terms-and-conditions' => 'nullable|string|max:20000', 'refund-cancellation-policy' => 'nullable|string|max:20000', 'app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:20000']);
         $before = SystemSetting::whereIn('key', array_keys($data))->pluck('value', 'key')->all();
         foreach ($data as $key => $value) {
             SystemSetting::updateOrCreate(['key' => $key], ['value' => $value ?? '']);

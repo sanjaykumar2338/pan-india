@@ -24,7 +24,7 @@ class PublicController extends Controller
 
     private function settings(): array
     {
-        return SystemSetting::whereIn('key', ['public_phone', 'public_whatsapp'])->pluck('value', 'key')->all();
+        return SystemSetting::publicContacts();
     }
 
     public function home()
