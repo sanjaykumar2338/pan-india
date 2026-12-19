@@ -191,6 +191,7 @@
     @media (min-width:800px) {
         .auth-shell { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
         .auth-cover { position:sticky; top:0; height:100dvh; min-height:500px; display:flex; flex-direction:column; justify-content:space-between; padding:clamp(30px,4.4vw,78px); color:white; background:linear-gradient(180deg,#0d2340ed 2%,#0e3152a8 48%,#081c34b5),url('../images/container-yard.jpg') 55% center/cover; }
+        .auth-cover > .brand { transform:translate(calc(24px - clamp(30px,4.4vw,78px)),calc(24px - clamp(30px,4.4vw,78px))); }
         .auth-mobile-brand { display:none; }
         .auth-panel { padding:40px clamp(28px,4.5vw,84px); }
         .cover-line { display:block; height:4px; width:48px; background:#7bb3ff; margin-bottom:22px; }
