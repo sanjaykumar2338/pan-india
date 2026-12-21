@@ -59,6 +59,8 @@ class AuthController extends Controller
         DB::transaction(function () use ($request, $data) {
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'mobile' => $data['mobile'], 'password' => $data['password'], 'role' => 'agent', 'status' => 'pending']);
             AgentProfile::create(['user_id' => $user->id, 'shop_name' => $data['shop_name'], 'shop_address' => $data['shop_address'], 'city' => $data['city'], 'state' => $data['state'], 'pincode' => $data['pincode']]);
+            $locations = app(\App\Services\Courier\PickupLocationService::class);
+            $locations->ensure($user, $locations->delhivery());
             Wallet::create(['user_id' => $user->id]);
             foreach (['identity_proof', 'address_proof', 'shop_photograph'] as $type) {
                 $file = $request->file($type);

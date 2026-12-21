@@ -158,8 +158,10 @@ class DelhiveryProvider implements CourierProviderInterface
     public function registerPickup(CourierProvider $provider, CourierPickupLocation $location): array
     {
         $this->mutationAllowed();
-        $name = $location->user ? 'PI-'.$location->user_id : ($location->name ?: $location->display_name);
-        $body = ['phone' => $location->phone, 'city' => $location->city, 'name' => $name, 'pin' => $location->pincode, 'address' => $location->address, 'country' => 'India', 'email' => $location->email, 'registered_name' => $name, 'return_address' => $location->address, 'return_pin' => $location->pincode, 'return_city' => $location->city, 'return_state' => $location->state, 'return_country' => 'India'];
+        $name = $location->warehouse_name ?: $location->name;
+        // The official B2C schema has no contact_person field; include it in the address.
+        $address = $location->contact_person ? 'C/O '.$location->contact_person.', '.$location->address : $location->address;
+        $body = ['phone' => $location->phone, 'city' => $location->city, 'name' => $name, 'pin' => $location->pincode, 'address' => $address, 'country' => 'India', 'email' => $location->email, 'registered_name' => $name, 'return_address' => $address, 'return_pin' => $location->pincode, 'return_city' => $location->city, 'return_state' => $location->state, 'return_country' => 'India'];
         try {
             $r = $this->client($provider)->post($this->url($provider, '/api/backend/clientwarehouse/create/'), $body);
         } catch (\Throwable $e) {
@@ -168,11 +170,20 @@ class DelhiveryProvider implements CourierProviderInterface
             return ['status' => 'uncertain'];
         }
         if ($r->successful() && $r->json('success') === true) {
-            return ['status' => 'success', 'external_id' => $name];
+            $confirmed = $r->json('data.name') ?? $r->json('name') ?? $name;
+            if (! is_string($confirmed) || trim($confirmed) === '') {
+                return ['status' => 'uncertain'];
+            }
+            return ['status' => 'success', 'external_id' => $confirmed];
         }
         $this->logFailure('warehouse', $r->status());
-
-        return ['status' => 'failure', 'error' => $r->json('remark') ?: $r->json('message') ?: 'Delhivery rejected the pickup location.'];
+        $error = $r->json('remark') ?: $r->json('message') ?: $r->json('error');
+        $error = is_string($error) ? mb_substr(strip_tags($error), 0, 1000) : 'Delhivery did not confirm warehouse creation.';
+        // A timeout, duplicate or malformed/server response may mean it already exists.
+        $uncertain = $r->serverError() || in_array($r->status(), [408, 409, 429], true)
+            || preg_match('/exist|duplicate|already|saved/i', $error)
+            || (! $r->clientError() && $r->json('success') !== false);
+        return ['status' => $uncertain ? 'uncertain' : 'failure', 'error' => $error.($uncertain ? ' Verify in Delhivery One before retrying.' : ' Correct details/configuration and retry.')];
     }
 
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array

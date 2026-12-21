@@ -62,23 +62,14 @@ class AdminController extends Controller
             $agent->update($data);
             if ($data['status'] === 'active') {
                 app(WalletService::class)->ensure($agent->fresh());
-                $delhivery = CourierProvider::where('code', 'delhivery')->first();
-                if ($delhivery) {
-                    app(PickupLocationService::class)->ensure($agent->fresh(), $delhivery);
+                $locations = app(PickupLocationService::class);
+                $location = $locations->ensure($agent->fresh(), $locations->delhivery());
+                if ($old !== 'active') {
+                    $locations->queue($location);
                 }
             }
             AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'agent.status_changed', 'subject_type' => User::class, 'subject_id' => $agent->id, 'metadata' => ['from' => $old, 'to' => $data['status']]]);
         });
-
-        if ($data['status'] === 'active') {
-            $provider = CourierProvider::where('code', 'delhivery')->first();
-            if ($provider?->enabled && $provider->api_token && app(CourierManager::class)->provider('delhivery')->supportsLiveBooking()) {
-                $location = app(PickupLocationService::class)->ensure($agent->fresh(), $provider);
-                if (in_array($location->status, ['not_registered', 'failed'], true)) {
-                    app(PickupLocationService::class)->register($location);
-                }
-            }
-        }
 
         return back()->with('status', 'Agent status updated.');
     }

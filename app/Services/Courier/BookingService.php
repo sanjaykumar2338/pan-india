@@ -15,7 +15,7 @@ use RuntimeException;
 
 class BookingService
 {
-    public function __construct(private CourierManager $manager, private CommissionCalculator $calculator, private WalletService $wallets) {}
+    public function __construct(private CourierManager $manager, private CommissionCalculator $calculator, private WalletService $wallets, private PickupLocationService $locations) {}
 
     public function quote(User $agent, array $data): array
     {
@@ -23,8 +23,8 @@ class BookingService
         if (! $agent->isActiveAgent()) {
             throw ValidationException::withMessages(['agent' => 'Agent approval is required.']);
         }
-        $pickup = $this->pickup($agent, $provider, $data['pickup_location_id'] ?? null);
-        $origin = $pickup?->pincode ?: $agent->profile?->pincode;
+        $pickup = $this->locations->select($agent, $provider, $data['pickup_location_id'] ?? null);
+        $origin = $pickup?->pincode ?: ((! $pickup || $pickup->user_id === $agent->id) ? $agent->profile?->pincode : null);
         if (! preg_match('/^[1-9][0-9]{5}$/', (string) $origin) || ! preg_match('/^[1-9][0-9]{5}$/', (string) $data['destination_pincode'])) {
             throw ValidationException::withMessages(['pincode' => 'Valid six-digit origin and destination pincodes are required.']);
         }
@@ -56,10 +56,11 @@ class BookingService
 
             return $existing;
         }
-        $pickup = $this->pickup($agent, $provider, $data['pickup_location_id'] ?? null);
-        if (! $pickup) {
+        $pickup = $this->locations->select($agent, $provider, $data['pickup_location_id'] ?? null, registeredOnly: true);
+        if (! $pickup || $pickup->status !== 'registered' || ! trim((string) $pickup->external_id)) {
             throw ValidationException::withMessages(['pickup_location_id' => 'Select one of your registered pickup locations.']);
         }
+        $data['pickup_location_id'] = $pickup->id;
         $quote = $this->quote($agent, $data);
         [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote) {
             $existing = Shipment::where('idempotency_key', $data['idempotency_key'])->first();
@@ -99,18 +100,6 @@ class BookingService
         $shipment->events()->create(['status' => 'needs_reconciliation', 'occurred_at' => now()]);
 
         return $shipment->fresh();
-    }
-
-    private function pickup(User $agent, $provider, ?int $locationId): ?CourierPickupLocation
-    {
-        $query = CourierPickupLocation::where('courier_provider_id', $provider->id)->where('status', 'registered')->where(function ($query) use ($agent) {
-            $query->where('user_id', $agent->id)->orWhereNull('user_id');
-        });
-        if ($locationId) {
-            $query->whereKey($locationId);
-        }
-
-        return $query->first();
     }
 
     public function settle(Shipment $shipment, string $outcome, ?string $awb = null): Shipment

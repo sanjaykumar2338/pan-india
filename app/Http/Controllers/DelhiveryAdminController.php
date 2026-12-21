@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Courier\BookingService;
 use App\Services\Courier\PickupLocationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -19,7 +20,13 @@ class DelhiveryAdminController extends Controller
 {
     public function locations()
     {
-        return view('admin.pickup-locations', ['locations' => CourierPickupLocation::with('user.profile')->latest()->paginate(20), 'agents' => User::where('role', 'agent')->where('status', 'active')->orderBy('name')->get()]);
+        return view('admin.pickup-locations', ['missingAgents' => User::where('role', 'agent')->where('status', 'active')->whereNotIn('id', CourierPickupLocation::whereHas('provider', fn ($q) => $q->where('code', 'delhivery'))->where('status', 'registered')->whereNotNull('external_id')->where('external_id', '!=', '')->whereNotNull('user_id')->select('user_id'))->count(), 'locations' => CourierPickupLocation::with('user.profile')->latest()->paginate(20), 'agents' => User::where('role', 'agent')->where('status', 'active')->orderBy('name')->get()]);
+    }
+
+    public function syncLocations()
+    {
+        \Illuminate\Support\Facades\Artisan::call('courier:sync-pickups', ['--queue' => true]);
+        return back()->with('status', 'Agent pickup details repaired; approved unregistered shops queued. Failed registrations can be retried individually.');
     }
 
     private function locationRules(): array
@@ -42,31 +49,48 @@ class DelhiveryAdminController extends Controller
 
     public function updateLocation(Request $request, CourierPickupLocation $location)
     {
-        abort_unless($location->status !== 'registered', 404);
+        abort_unless(in_array($location->status, ['not_registered', 'failed'], true), 422);
         $data = $request->validate($this->locationRules());
         $duplicate = CourierPickupLocation::where('courier_provider_id', $location->courier_provider_id)->where('name', $data['name'])->where('pincode', $data['pincode'])->where('id', '!=', $location->id)->exists();
         if ($duplicate) {
             throw ValidationException::withMessages(['name' => 'A pickup location with this name and pincode already exists.']);
         }
-        $location->update($data);
+        DB::transaction(function () use ($location, $data) {
+            $locked = CourierPickupLocation::whereKey($location->id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($locked->status, ['not_registered', 'failed'], true), 422);
+            $locked->update($data);
+        });
 
         return redirect()->route('admin.pickup-locations')->with('status', 'Pickup location updated.');
     }
 
     public function register(CourierPickupLocation $location, PickupLocationService $service)
     {
-        $result = $service->register($location);
+        $service->queue($location);
 
-        return back()->with('status', 'Pickup location status: '.str_replace('_', ' ', $result->status).'.');
+        return back()->with('status', 'Registration queued or already processed. Refresh for the result.');
     }
 
     public function resolveLocation(Request $request, CourierPickupLocation $location)
     {
         $data = $request->validate(['outcome' => 'required|in:registered,failed', 'external_id' => 'required_if:outcome,registered|nullable|string|max:100']);
-        if ($location->status !== 'needs_reconciliation') {
-            throw ValidationException::withMessages(['location' => 'Only uncertain registrations can be resolved.']);
-        }
-        $location->update(['status' => $data['outcome'], 'external_id' => $data['outcome'] === 'registered' ? $data['external_id'] : null, 'registered_at' => $data['outcome'] === 'registered' ? now() : null, 'last_error' => $data['outcome'] === 'failed' ? 'Confirmed absent; registration can be retried.' : null]);
+        DB::transaction(function () use ($location, $data) {
+            $locked = CourierPickupLocation::whereKey($location->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($locked->status, ['not_registered', 'failed', 'needs_reconciliation'], true)) {
+                throw ValidationException::withMessages(['location' => 'Only pending, failed or uncertain registrations can be reconciled.']);
+            }
+            if ($locked->user_id && ! $locked->user?->isActiveAgent()) {
+                throw ValidationException::withMessages(['location' => 'KYC approval is required before linking a warehouse.']);
+            }
+            $external = trim($data['external_id'] ?? '');
+            if ($data['outcome'] === 'registered' && (! $external || CourierPickupLocation::where('courier_provider_id', $locked->courier_provider_id)->where('external_id', $external)->whereKeyNot($locked->id)->exists())) {
+                throw ValidationException::withMessages(['external_id' => 'Enter a confirmed warehouse name that is not linked to another location.']);
+            }
+            $locked->update(['status' => $data['outcome'], 'external_id' => $data['outcome'] === 'registered' ? $external : null,
+                'warehouse_name' => $data['outcome'] === 'registered' ? $external : $locked->warehouse_name,
+                'registered_at' => $data['outcome'] === 'registered' ? now() : null,
+                'last_error' => $data['outcome'] === 'failed' ? 'Confirmed absent in Delhivery One; registration can be retried.' : null]);
+        });
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'pickup_location.reconciled', 'subject_type' => CourierPickupLocation::class, 'subject_id' => $location->id, 'metadata' => ['outcome' => $data['outcome']]]);
 
         return back()->with('status', 'Pickup location reconciled.');

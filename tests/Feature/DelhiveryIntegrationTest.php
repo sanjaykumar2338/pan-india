@@ -232,7 +232,7 @@ class DelhiveryIntegrationTest extends TestCase
         $location->update(['status' => 'failed', 'external_id' => null]);
         $registered = app(PickupLocationService::class)->register($location);
         $this->assertSame('registered', $registered->status);
-        $this->assertSame('PI-'.$agent->id, $registered->external_id);
+        $this->assertSame('Shop-ZUP-'.$location->id, $registered->external_id);
         $data = ['requested_date' => now()->addDay()->toDateString(), 'requested_time' => '10:00', 'package_count' => 2];
         $pickup = app(PickupRequestService::class)->request($agent, $data);
         $this->assertSame('scheduled', $pickup->status);
@@ -273,7 +273,7 @@ class DelhiveryIntegrationTest extends TestCase
         $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'enabled' => true, 'api_token' => 'test-token', 'client_name' => 'CLIENT', 'environment' => 'sandbox']);
         CourierPickupLocation::create(['courier_provider_id' => $provider->id, 'status' => 'registered', 'name' => 'Business Hub', 'contact_person' => 'Contact', 'phone' => '9892318774', 'email' => 'hub@example.test', 'address' => 'Hub Road', 'city' => 'Pimpri', 'state' => 'Maharashtra', 'pincode' => '411103', 'external_id' => 'Business Hub']);
 
-        $this->actingAs($agent)->get(route('agent.book-parcel'))->assertOk()->assertSee('Business Hub')->assertSee('Select a registered pickup');
+        $this->actingAs($agent)->get(route('agent.book-parcel'))->assertOk()->assertSee('Business Hub')->assertSee('Origin pincode:');
     }
 
     public function test_agent_cannot_resolve_uncertain_booking_and_admin_can(): void

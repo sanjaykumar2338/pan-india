@@ -10,6 +10,16 @@ class CourierPickupLocation extends Model
 
     protected $guarded = [];
 
+    public function getRegistrationLabelAttribute(): string
+    {
+        return match ($this->status) {
+            'registered' => 'Registered',
+            'failed' => 'Failed',
+            'needs_reconciliation' => 'Pending verification',
+            default => 'Pending',
+        };
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

@@ -25,11 +25,15 @@ class DelhiveryController extends Controller
     public function form(Request $request, CourierManager $manager, WalletService $wallets, PickupLocationService $locations)
     {
         $provider = CourierProvider::where('code', 'delhivery')->first();
-        $pickup = $provider ? $locations->ensure($request->user(), $provider) : null;
+        if ($provider) {
+            $locations->ensure($request->user(), $provider);
+        }
+        $pickup = $provider ? $locations->select($request->user(), $provider) : null;
 
-        $availablePickups = $provider ? CourierPickupLocation::where('courier_provider_id', $provider->id)->where('status', 'registered')->where(fn ($query) => $query->where('user_id', $request->user()->id)->orWhereNull('user_id'))->latest()->get() : collect();
+        $availablePickups = $provider ? $locations->authorized($request->user(), $provider)->get() : collect();
+        $registeredPickups = $availablePickups->filter(fn ($location) => $location->status === 'registered' && filled($location->external_id));
 
-        return view('agent.book-parcel', ['pickup' => $pickup, 'availablePickups' => $availablePickups, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
+        return view('agent.book-parcel', ['pickup' => $pickup, 'availablePickups' => $availablePickups, 'registeredPickups' => $registeredPickups, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
     }
 
     public function quote(Request $request, BookingService $bookings)

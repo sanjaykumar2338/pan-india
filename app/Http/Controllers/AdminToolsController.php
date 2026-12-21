@@ -15,8 +15,17 @@ class AdminToolsController extends Controller
         $quote = null;
         $error = null;
         $input = [];
+        $pickupProvider = CourierProvider::where('code', 'delhivery')->first();
+        $locations = app(\App\Services\Courier\PickupLocationService::class);
+        $availablePickups = $pickupProvider ? $locations->authorized($request->user(), $pickupProvider)->get() : collect();
         if ($request->isMethod('post')) {
-            $data = $request->validate(['origin' => 'required|regex:/^[1-9][0-9]{5}$/', 'destination' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000', 'length_cm' => 'required|integer|min:1|max:500', 'width_cm' => 'required|integer|min:1|max:500', 'height_cm' => 'required|integer|min:1|max:500', 'payment_mode' => 'required|in:Pre-paid']);
+            $selection = $request->validate(['pickup_location_id' => 'nullable|integer']);
+            if (! empty($selection['pickup_location_id'])) {
+                abort_unless($pickupProvider, 422);
+                $pickup = $locations->select($request->user(), $pickupProvider, $selection['pickup_location_id']);
+                $request->merge(['origin' => $pickup->pincode]);
+            }
+            $data = $request->validate(['pickup_location_id' => 'nullable|integer', 'origin' => 'required|regex:/^[1-9][0-9]{5}$/', 'destination' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000', 'length_cm' => 'required|integer|min:1|max:500', 'width_cm' => 'required|integer|min:1|max:500', 'height_cm' => 'required|integer|min:1|max:500', 'payment_mode' => 'required|in:Pre-paid']);
             $input = $data;
             $provider = CourierProvider::where('code', 'delhivery')->whereNotNull('api_token')->first();
             if (! $provider) {
@@ -32,6 +41,6 @@ class AdminToolsController extends Controller
             }
         }
 
-        return view('admin.calculator', compact('quote', 'error', 'input'));
+        return view('admin.calculator', compact('quote', 'error', 'input', 'availablePickups'));
     }
 }
