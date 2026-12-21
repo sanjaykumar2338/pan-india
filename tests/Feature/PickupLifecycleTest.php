@@ -64,7 +64,7 @@ class PickupLifecycleTest extends TestCase
     public function test_approval_queues_once_and_database_worker_registers_once(): void
     {
         [$agent, , $location] = $this->setupShop('pending');
-        Http::fake(['*/clientwarehouse/create/' => Http::response(['success' => true, 'data' => ['name' => 'confirmed-name']])]);
+        Http::fake(['*/clientwarehouse/create/' => Http::response(['success' => true, 'data' => ['name' => 'Test Shop-ZUP-'.$location->id]])]);
         $this->actingAs($this->admin())->patch(route('admin.agent.status', $agent), ['status' => 'active'])->assertRedirect();
         $this->patch(route('admin.agent.status', $agent), ['status' => 'active'])->assertRedirect();
         $this->assertSame('queued', $location->fresh()->status);
@@ -72,7 +72,7 @@ class PickupLifecycleTest extends TestCase
         Http::assertNothingSent();
         $this->artisan('queue:work', ['connection' => 'database', '--once' => true])->assertSuccessful();
         $this->assertSame('registered', $location->fresh()->status);
-        $this->assertSame('confirmed-name', $location->fresh()->external_id);
+        $this->assertSame('Test Shop-ZUP-'.$location->id, $location->fresh()->external_id);
         (new RegisterDelhiveryWarehouse($location->id))->handle(app(PickupLocationService::class));
         app(PickupLocationService::class)->register($location);
         Http::assertSentCount(1);

@@ -5,6 +5,7 @@ use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DelhiveryAdminController;
 use App\Http\Controllers\DelhiveryController;
+use App\Http\Controllers\PickupLocationChangeController;
 use App\Http\Controllers\DocumentController;
 use App\Http\Controllers\ParcelController;
 use App\Http\Controllers\RazorpayWebhookController;
@@ -61,6 +62,9 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::post('/parcels/{shipment}/cancel/reconcile', [DelhiveryAdminController::class, 'reconcileCancellation'])->name('parcels.cancel.reconcile');
     Route::post('/parcels/{shipment}/weight-disputes', [WeightDisputeController::class, 'store'])->name('parcels.weight-disputes');
     Route::get('/pickup-locations', [DelhiveryAdminController::class, 'locations'])->name('pickup-locations');
+    Route::get('/shop-changes', [PickupLocationChangeController::class, 'adminIndex'])->name('shop-changes');
+    Route::post('/shop-changes/{change}/review', [PickupLocationChangeController::class, 'review'])->name('shop-changes.review');
+    Route::post('/shop-changes/{change}/reconcile', [PickupLocationChangeController::class, 'reconcile'])->name('shop-changes.reconcile');
     Route::post('/pickup-locations', [DelhiveryAdminController::class, 'storeLocation'])->name('pickup-locations.store');
     Route::post('/pickup-locations/sync', [DelhiveryAdminController::class, 'syncLocations'])->name('pickup-locations.sync');
     Route::patch('/pickup-locations/{location}', [DelhiveryAdminController::class, 'updateLocation'])->name('pickup-locations.update');
@@ -139,5 +143,7 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::post('/rto/{shipment}/sync', [NdrController::class, 'syncTracking'])->name('rto.sync');
     Route::get('/rto', [NdrController::class, 'agentRto'])->name('rto');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
+    Route::get('/shop-changes', [PickupLocationChangeController::class, 'agentIndex'])->name('shop-changes');
+    Route::post('/shop-changes/{location}', [PickupLocationChangeController::class, 'store'])->name('shop-changes.store');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
 });

@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','Pickup locations')
 @section('content')
+<p class="mb-4"><a class="text-blue-700 underline" href="{{ route('admin.shop-changes') }}">Shop change approvals and history</a></p>
 <div class="mb-5 flex items-center justify-between"><h1 class="text-2xl font-bold">Pickup locations</h1><a class="btn" href="#add-pickup-location">Add Pickup Location</a></div>
 <div class="card mb-5"><p>{{ $missingAgents }} approved agents need a registered pickup location.</p><form method="post" action="{{ route('admin.pickup-locations.sync') }}">@csrf<button class="btn mt-3">Sync approved agent shops</button></form><p class="mt-2 text-sm text-slate-600">Local details are created at signup. External registration starts only after KYC approval. Failed registrations require correction and retry.</p></div>
 <form id="add-pickup-location" class="card mb-5 grid gap-4 sm:grid-cols-2" method="post" action="{{ route('admin.pickup-locations.store') }}">

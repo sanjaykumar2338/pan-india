@@ -16,6 +16,7 @@ return [
 
     'delhivery' => [
         'mutations_enabled' => env('DELHIVERY_MUTATIONS_ENABLED', false),
+        'warehouse_updates_enabled' => env('DELHIVERY_WAREHOUSE_UPDATES_ENABLED', false),
     ],
 
     'razorpay' => [

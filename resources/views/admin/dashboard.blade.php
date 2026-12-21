@@ -1,6 +1,9 @@
 @extends('layouts.app')
 @section('title','Overview')
 @section('content')
+@if($stats['shop_changes'] > 0)
+<div class="notice notice-warning" role="status"><p><strong>{{ $stats['shop_changes'] }} shop change request(s) need review or synchronization.</strong> <a class="text-blue-700 underline" href="{{ route('admin.shop-changes') }}">Review shop changes</a></p></div>
+@endif
 @php
     $money = fn ($paise) => '₹'.number_format($paise/100,2);
     $metrics = [

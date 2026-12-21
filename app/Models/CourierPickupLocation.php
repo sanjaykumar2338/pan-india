@@ -10,6 +10,11 @@ class CourierPickupLocation extends Model
 
     protected $guarded = [];
 
+    public function openChange()
+    {
+        return $this->hasOne(PickupLocationChange::class, 'active_location_id');
+    }
+
     public function getRegistrationLabelAttribute(): string
     {
         return match ($this->status) {

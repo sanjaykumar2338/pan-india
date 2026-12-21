@@ -25,7 +25,7 @@ class AdminController extends Controller
 {
     public function dashboard(DashboardActivity $activity)
     {
-        $stats = ['total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
+        $stats = ['shop_changes' => \App\Models\PickupLocationChange::whereNotNull('active_location_id')->count(), 'total_agents' => User::where('role', 'agent')->count(), 'active_agents' => User::where('role', 'agent')->where('status', 'active')->count(),
             'pending_agents' => User::where('role', 'agent')->where('status', 'pending')->count(), 'total_parcels' => Shipment::count(), 'inward_parcels' => InwardParcel::count(), 'outward_handovers' => ParcelHandover::count(),
             'today_bookings' => Shipment::where('status', 'booked')->whereDate('created_at', today())->count(), 'wallet_collections_paise' => PaymentTransaction::where('status', 'completed')->sum('amount_paise'),
             'revenue_paise' => Shipment::where('status', 'booked')->sum('quoted_amount_paise'), 'commission_paise' => Shipment::where('status', 'booked')->sum('commission_paise')];

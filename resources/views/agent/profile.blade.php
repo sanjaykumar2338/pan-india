@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','My profile')
 @section('content')
+<p class="mb-4"><a class="btn" href="{{ route('agent.shop-changes') }}">Request pickup shop changes</a></p>
 <h1 class="mb-5">My profile</h1>
 <div class="dashboard-pair">
     <section class="card"><div class="section-line mb-4"><h2>Contact details</h2><x-status :value="$agent->status"/></div>

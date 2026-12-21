@@ -1,6 +1,7 @@
 @extends('layouts.app')
 @section('title','Overview')
 @section('content')
+<p class="mb-4"><a class="text-blue-700 underline" href="{{ route('agent.shop-changes') }}">Request pickup shop changes or view change history</a></p>
 @php
     $money = fn ($paise) => '₹'.number_format($paise/100,2);
     $metrics = [

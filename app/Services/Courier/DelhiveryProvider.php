@@ -171,19 +171,47 @@ class DelhiveryProvider implements CourierProviderInterface
         }
         if ($r->successful() && $r->json('success') === true) {
             $confirmed = $r->json('data.name') ?? $r->json('name') ?? $name;
-            if (! is_string($confirmed) || trim($confirmed) === '') {
+            if (! is_string($confirmed) || $confirmed !== $name) {
                 return ['status' => 'uncertain'];
             }
             return ['status' => 'success', 'external_id' => $confirmed];
         }
         $this->logFailure('warehouse', $r->status());
-        $error = $r->json('remark') ?: $r->json('message') ?: $r->json('error');
-        $error = is_string($error) ? mb_substr(strip_tags($error), 0, 1000) : 'Delhivery did not confirm warehouse creation.';
+        $error = WarehouseError::message($r->json(), $r->status());
+        $responseText = json_encode($r->json());
         // A timeout, duplicate or malformed/server response may mean it already exists.
         $uncertain = $r->serverError() || in_array($r->status(), [408, 409, 429], true)
-            || preg_match('/exist|duplicate|already|saved/i', $error)
+            || preg_match('/duplicate|already|saved|warehouse.{0,80}exists/i', $responseText)
             || (! $r->clientError() && $r->json('success') !== false);
         return ['status' => $uncertain ? 'uncertain' : 'failure', 'error' => $error.($uncertain ? ' Verify in Delhivery One before retrying.' : ' Correct details/configuration and retry.')];
+    }
+
+    public function updatePickup(CourierProvider $provider, CourierPickupLocation $location, array $details): array
+    {
+        $this->mutationAllowed();
+        if (! config('services.delhivery.warehouse_updates_enabled')) {
+            return ['status' => 'failure', 'error' => 'Warehouse API updates are disabled or unsupported for this account. Reconcile manually with Delhivery.'];
+        }
+        $address = $location->contact_person ? 'C/O '.$location->contact_person.', '.$details['address'] : $details['address'];
+        try {
+            // Official B2C edit schema. Identity is immutable; never fall back to create.
+            $response = $this->client($provider)->asJson()->post($this->url($provider, '/api/backend/clientwarehouse/edit/'), [
+                'name' => $location->external_id, 'registered_name' => $location->external_id,
+                'address' => $address, 'pin' => $details['pincode'], 'phone' => $details['phone'],
+            ]);
+        } catch (\Throwable $exception) {
+            $this->logFailure('warehouse_update', 0);
+            return ['status' => 'uncertain', 'error' => 'Warehouse update outcome is uncertain. Verify the existing warehouse in Delhivery One before reconciliation.'];
+        }
+        if ($response->successful() && $response->json('success') === true
+            && $response->json('data.name') === $location->external_id
+            && $response->json('data.address') === $address
+            && (string) $response->json('data.pincode') === $details['pincode']
+            && (string) $response->json('data.phone') === $details['phone']) {
+            return ['status' => 'success'];
+        }
+        $this->logFailure('warehouse_update', $response->status());
+        return ['status' => 'uncertain', 'error' => WarehouseError::message($response->json(), $response->status()).' Verify all proposed details in Delhivery One before reconciliation.'];
     }
 
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array
