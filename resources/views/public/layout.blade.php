@@ -1,6 +1,17 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="@yield('description', 'ZUPOMNI prepaid courier booking through local partner shops. Track your parcel and become an agent.')"><title>{{ $title ?? 'Fast Courier. Every Parcel.' }} | {{ $contacts['public_brand'] }}</title>@vite(['resources/css/app.css','resources/js/app.js'])</head>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    @php
+        $metaTitle = ($title ?? 'Fast Courier. Every Parcel.').' | '.$contacts['public_brand'];
+        $metaDescription = trim($__env->yieldContent('description', 'ZUPOMNI prepaid courier booking through local partner shops. Track your parcel and become an agent.'));
+        $indexable = request()->routeIs('home') || (request()->routeIs('public.policy') && ($final ?? false));
+    @endphp
+    <title>{{ $metaTitle }}</title>
+    @include('shared.site-meta')
+    @vite(['resources/css/app.css','resources/js/app.js'])
+</head>
 <body class="public-site">
 <a class="sr-only focus:not-sr-only" href="#main">Skip to content</a>
 <header x-data="{open:false}" @keydown.escape.window="open=false"><div class="public-wrap public-nav"><a class="public-logo" href="{{ route('home') }}" aria-label="ZUPOMNI home"><img src="{{ asset('logo.webp') }}" width="170" height="64" alt="ZUPOMNI — Fast Courier. Every Parcel."></a><button class="mobile-nav-button" @click="open=!open" :aria-expanded="open" aria-controls="public-navigation">Menu ☰</button><nav id="public-navigation" :class="{'is-open':open}" @click="open=false"><a href="{{ route('home') }}#track">Track Parcel</a><a href="{{ route('home') }}#services">Services</a><a href="{{ route('home') }}#agent">Become an Agent</a><a class="public-outline" href="{{ route('login') }}">Agent Login</a><a class="public-button" href="{{ route('register') }}">Register as an Agent</a></nav></div></header>

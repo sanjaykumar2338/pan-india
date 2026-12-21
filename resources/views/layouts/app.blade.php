@@ -3,9 +3,7 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <link rel="icon" href="{{ asset(config('branding.favicon')) }}">
-    <link rel="apple-touch-icon" href="{{ asset('apple-touch-icon.png') }}">
-    <meta name="theme-color" content="#0f172a">
+    @include('shared.site-meta', ['indexable' => false, 'metaDescription' => 'Sign in to the ZUPOMNI courier portal to manage parcel bookings, pickups and your agent account.'])
     @php $appName = \App\Models\SystemSetting::where('key','app_name')->value('value') ?? 'Courier Portal'; @endphp
     <title>@yield('title','Overview') · {{ $appName }}</title>
     @vite(['resources/css/app.css','resources/js/app.js'])
