@@ -5,10 +5,21 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use App\Notifications\ResetPasswordMail;
 
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new ResetPasswordMail($token));
+    }
+
+    public function loginUrl(): string
+    {
+        return route($this->role === 'agent' ? 'login' : 'admin.login');
+    }
 
     protected $fillable = ['name', 'email', 'mobile', 'password', 'role', 'status', 'permissions'];
 

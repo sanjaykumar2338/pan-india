@@ -8,6 +8,8 @@ use App\Models\AgentProfile;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Models\Wallet;
+use App\Notifications\PasswordChangedMail;
+use App\Notifications\WelcomeMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -67,9 +69,10 @@ class AuthController extends Controller
                 AgentDocument::create(['user_id' => $user->id, 'type' => $type, 'path' => $file->store('kyc/'.$user->id, 'local'), 'original_name' => $file->getClientOriginalName()]);
             }
             AuditLog::create(['actor_id' => $user->id, 'action' => 'agent.registered', 'subject_type' => User::class, 'subject_id' => $user->id]);
+            DB::afterCommit(fn () => $user->notify(new WelcomeMail));
         });
 
-        return redirect()->route('login')->with('status', 'Registration submitted. Your account is pending approval.');
+        return redirect()->route('login')->with('status', 'Registration successful. Welcome to ZUPOMNI! Your account is pending KYC approval.');
     }
 
     public function forgotForm()
@@ -80,9 +83,9 @@ class AuthController extends Controller
     public function forgot(Request $request)
     {
         $request->validate(['email' => 'required|email']);
-        $status = Password::sendResetLink($request->only('email'));
+        Password::sendResetLink($request->only('email'));
 
-        return back()->with('status', __($status));
+        return back()->with('status', 'If this email address has an account, a password reset link has been sent.');
     }
 
     public function resetForm(Request $request, string $token)
@@ -95,8 +98,10 @@ class AuthController extends Controller
         $request->validate(['token' => 'required', 'email' => 'required|email', 'password' => 'required|min:12|confirmed']);
         $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) {
             $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+            $user->notify(new PasswordChangedMail);
         });
 
-        return $status === Password::PASSWORD_RESET ? redirect()->route('login')->with('status', __($status)) : back()->withErrors(['email' => __($status)]);
+        $user = $status === Password::PASSWORD_RESET ? User::where('email', $request->email)->first() : null;
+        return $user ? redirect($user->loginUrl())->with('status', __('passwords.reset')) : back()->withErrors(['email' => __($status)]);
     }
 }
