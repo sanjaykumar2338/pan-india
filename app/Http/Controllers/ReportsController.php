@@ -13,6 +13,7 @@ use App\Services\Documents\PdfRenderer;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ReportsController extends Controller
 {
@@ -44,7 +45,7 @@ class ReportsController extends Controller
         $outward = $this->dated(ParcelHandover::with('user.profile')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'handed_at');
         $disputes = $this->dated(WeightDispute::with('shipment.user.profile')->whereHas('shipment', fn ($q) => $q->when($agentId, fn ($q) => $q->where('user_id', $agentId))), $filters);
         $weightCharges = (clone $disputes)->sum('amount_paise');
-        $retail = (clone $bookings)->sum('retail_charge_paise');
+        $retail = (clone $bookings)->sum(DB::raw('COALESCE(retail_charge_paise, quoted_amount_paise)'));
         $cost = (clone $bookings)->sum('base_rate_paise');
         $commission = (clone $bookings)->sum('commission_paise');
         return ['filters' => $filters, 'bookings' => $bookings->latest()->get(), 'recharges' => $recharges->latest()->get(), 'inward' => $inward->latest()->get(), 'outward' => $outward->latest()->get(), 'disputes' => $disputes->latest()->get(),
@@ -54,14 +55,22 @@ class ReportsController extends Controller
             'agents' => User::with('profile')->where('role', 'agent')->orderBy('name')->get()];
     }
 
+    private function agentData(array $data): array
+    {
+        $data['summary'] = array_intersect_key($data['summary'], array_flip(['bookings', 'recharges', 'weight_charges', 'booking_revenue', 'retail', 'profit', 'inward', 'outward']));
+        return $data;
+    }
+
     public function admin(Request $request) { return view('reports.index', $this->data($this->filters($request, true)) + ['admin' => true]); }
-    public function agent(Request $request) { return view('reports.index', $this->data($this->filters($request, false)) + ['admin' => false]); }
+    public function agent(Request $request) { return view('reports.index', $this->agentData($this->data($this->filters($request, false))) + ['admin' => false]); }
 
     public function export(Request $request, string $format, PdfRenderer $pdf)
     {
         abort_unless(in_array($format, ['csv', 'pdf'], true), 404);
         $admin = $request->user()->isAdmin();
-        $data = $this->data($this->filters($request, $admin)) + ['admin' => $admin];
+        $data = $this->data($this->filters($request, $admin));
+        if (! $admin) { $data = $this->agentData($data); }
+        $data['admin'] = $admin;
         if ($format === 'pdf') {
             return $pdf->response($pdf->render('reports.pdf', $data), 'financial-report.pdf');
         }
@@ -69,11 +78,11 @@ class ReportsController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, ['Financial report', $data['filters']['from'], $data['filters']['to']]);
             foreach ($data['summary'] as $key => $value) { fputcsv($out, [$key, $value]); }
-            foreach (['bookings' => ['Reference','Agent ID','Agent','Shop','Courier cost paise','Commission paise','Booking revenue paise','Retail paise'], 'recharges' => ['Reference','Agent ID','Agent','Shop','Amount paise'], 'disputes' => ['Case reference','Agent ID','Agent','Shop','Amount paise','Recovered paise'], 'inward' => ['AWB','Agent ID','Agent','Shop','Status'], 'outward' => ['AWB','Agent ID','Agent','Shop','Status']] as $section => $headings) {
+            foreach (['bookings' => $data['admin'] ? ['Reference','Agent ID','Agent','Shop','Courier cost paise','Admin commission paise','Courier Rate (Wallet Deduction) paise','Agent commission paise','Final Customer Price paise'] : ['Reference','Agent ID','Agent','Shop','Courier Rate (Wallet Deduction) paise','Agent commission paise','Final Customer Price paise'], 'recharges' => ['Reference','Agent ID','Agent','Shop','Amount paise'], 'disputes' => ['Case reference','Agent ID','Agent','Shop','Amount paise','Recovered paise'], 'inward' => ['AWB','Agent ID','Agent','Shop','Status'], 'outward' => ['AWB','Agent ID','Agent','Shop','Status']] as $section => $headings) {
                 fputcsv($out, []); fputcsv($out, [strtoupper($section)]); fputcsv($out, $headings);
                 foreach ($data[$section] as $row) {
                     fputcsv($out, match ($section) {
-                        'bookings' => [$row->reference, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->base_rate_paise, $row->commission_paise, $row->quoted_amount_paise, $row->retail_charge_paise],
+                        'bookings' => array_merge([$row->reference, $row->user->id, $row->user->name, $row->user->profile?->shop_name], $data['admin'] ? [$row->base_rate_paise, $row->commission_paise] : [], [$row->quoted_amount_paise, $row->agent_commission_paise ?? max(0, ($row->retail_charge_paise ?? $row->quoted_amount_paise) - $row->quoted_amount_paise), $row->retail_charge_paise ?? $row->quoted_amount_paise]),
                         'recharges' => [$row->reference, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->amount_paise],
                         'disputes' => [$row->reference, $row->shipment->user->id, $row->shipment->user->name, $row->shipment->user->profile?->shop_name, $row->amount_paise, $row->recovered_paise],
                         default => [$row->awb, $row->user->id, $row->user->name, $row->user->profile?->shop_name, $row->status],

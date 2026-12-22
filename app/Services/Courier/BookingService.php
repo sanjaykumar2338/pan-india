@@ -40,6 +40,9 @@ class BookingService
 
     public function book(User $agent, array $data): Shipment
     {
+        if (! is_int($data['agent_commission_paise'] ?? 0) || ($data['agent_commission_paise'] ?? 0) < 0) {
+            throw ValidationException::withMessages(['agent_commission_rupees' => 'Enter a valid nonnegative commission.']);
+        }
         $provider = $this->manager->active('delhivery');
         $courier = $this->manager->provider('delhivery');
         if (! $provider->client_name) {
@@ -69,7 +72,7 @@ class BookingService
             }
             $wallet = $this->wallets->ensure($agent);
             $reference = 'PI-'.strtoupper(substr(str_replace('-', '', $data['idempotency_key']), 0, 20));
-            $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'courier_pickup_location_id' => $pickup->id, 'reference' => $reference, 'idempotency_key' => $data['idempotency_key'], 'direction' => 'outward', 'status' => 'reserved', 'sender_name' => $data['sender_name'], 'sender_mobile' => $data['sender_mobile'], 'recipient_name' => $data['recipient_name'], 'recipient_mobile' => $data['recipient_mobile'], 'destination_address' => $data['destination_address'], 'destination_pincode' => $data['destination_pincode'], 'weight_grams' => $data['weight_grams'], 'length_cm' => $data['length_cm'], 'width_cm' => $data['width_cm'], 'height_cm' => $data['height_cm'], 'seller_gst_tin' => $data['seller_gst_tin'], 'hsn_code' => $data['hsn_code'], 'product_description' => $data['product_description'], 'invoice_reference' => $data['invoice_reference'], 'package_value_paise' => $data['package_value_rupees'] * 100, 'base_rate_paise' => $quote['base_paise'], 'commission_paise' => $quote['margin_paise'], 'quoted_amount_paise' => $quote['total_paise']]);
+            $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'courier_pickup_location_id' => $pickup->id, 'reference' => $reference, 'idempotency_key' => $data['idempotency_key'], 'direction' => 'outward', 'status' => 'reserved', 'sender_name' => $data['sender_name'], 'sender_mobile' => $data['sender_mobile'], 'recipient_name' => $data['recipient_name'], 'recipient_mobile' => $data['recipient_mobile'], 'destination_address' => $data['destination_address'], 'destination_pincode' => $data['destination_pincode'], 'weight_grams' => $data['weight_grams'], 'length_cm' => $data['length_cm'], 'width_cm' => $data['width_cm'], 'height_cm' => $data['height_cm'], 'seller_gst_tin' => $data['seller_gst_tin'], 'hsn_code' => $data['hsn_code'], 'product_description' => $data['product_description'], 'invoice_reference' => $data['invoice_reference'], 'package_value_paise' => $data['package_value_rupees'] * 100, 'base_rate_paise' => $quote['base_paise'], 'commission_paise' => $quote['margin_paise'], 'quoted_amount_paise' => $quote['total_paise'], 'agent_commission_paise' => $data['agent_commission_paise'] ?? 0, 'retail_charge_paise' => $quote['total_paise'] + ($data['agent_commission_paise'] ?? 0)]);
             $this->wallets->apply($wallet, 'hold', $quote['total_paise'], 'booking:'.$reference.':hold', 'Booking charge reserved');
             $shipment->events()->create(['status' => 'reserved', 'occurred_at' => now()]);
 

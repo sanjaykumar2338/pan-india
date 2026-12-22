@@ -38,16 +38,17 @@ class AuthController extends Controller
         $user = auth()->user();
         $destination = $user->role === 'super_admin' ? route('admin.dashboard') : ($user->hasPermission('calculator.view') ? route('admin.calculator') : ($user->hasPermission('support.manage') ? route('admin.support') : ($user->hasPermission('ndr.manage') ? route('admin.ndr') : route('agent.status'))));
 
-        return redirect()->intended($user->role === 'super_admin' || $user->isStaff() ? $destination : ($user->isActiveAgent() ? route('agent.dashboard') : route('agent.status')));
+        return redirect($user->role === 'super_admin' || $user->isStaff() ? $destination : ($user->isActiveAgent() ? route('agent.dashboard') : route('agent.status')));
     }
 
     public function logout(Request $request)
     {
+        $loginRoute = $request->user()->role === 'agent' ? 'login' : 'admin.login';
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('login');
+        return redirect()->route($loginRoute);
     }
 
     public function registerForm()

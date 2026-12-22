@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\CourierProvider;
 use App\Models\Shipment;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
+use App\Notifications\ResetPasswordMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -79,7 +79,7 @@ class PortalTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'password' => 'LongPassword#123']);
         $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'LongPassword#123'])->assertRedirect(route('admin.dashboard'));
         $this->assertAuthenticatedAs($admin);
-        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('logout'))->assertRedirect(route('admin.login'));
         $this->assertGuest();
     }
 
@@ -106,10 +106,10 @@ class PortalTest extends TestCase
         Notification::fake();
         $user = $this->agent();
         $this->post(route('password.email'), ['email' => $user->email])->assertSessionHas('status');
-        Notification::assertSentTo($user, ResetPassword::class);
-        $notification = Notification::sent($user, ResetPassword::class)->first();
+        Notification::assertSentTo($user, ResetPasswordMail::class);
+        $notification = Notification::sent($user, ResetPasswordMail::class)->first();
         $this->post(route('password.update'), [
-            'token' => $notification->token,
+            'token' => basename(parse_url($notification->toMail($user)->viewData['actionUrl'], PHP_URL_PATH)),
             'email' => $user->email,
             'password' => 'NewLongPassword#456',
             'password_confirmation' => 'NewLongPassword#456',

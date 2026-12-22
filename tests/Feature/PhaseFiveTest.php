@@ -48,7 +48,7 @@ class PhaseFiveTest extends TestCase
         $this->actingAs($admin)->post(route('admin.parcels.weight-disputes', $shipment), ['reference' => 'CASE-1', 'amount_paise' => 30000, 'reason' => 'Reweighed by courier'])->assertRedirect();
         $this->assertDatabaseHas('weight_disputes', ['reference' => 'CASE-1', 'recovered_paise' => 25000]);
         $this->assertDatabaseHas('wallet_transactions', ['type' => 'weight_dispute', 'amount_paise' => 25000]);
-        $this->actingAs($agent)->get(route('agent.reports'))->assertOk()->assertViewHas('summary', fn ($summary) => $summary['weight_charges'] === 30000 && $summary['courier_cost'] === 30000);
+        $this->actingAs($agent)->get(route('agent.reports'))->assertOk()->assertViewHas('summary', fn ($summary) => $summary['weight_charges'] === 30000 && ! isset($summary['courier_cost']));
         $this->actingAs($admin);
         $this->post(route('admin.parcels.weight-disputes', $shipment), ['reference' => 'CASE-1', 'amount_paise' => 30000, 'reason' => 'Duplicate'])->assertSessionHasErrors('reference');
         try { $wallets->apply($wallet, 'hold', 1, 'blocked-hold'); $this->fail('Booking hold should be blocked'); } catch (ValidationException $e) {}

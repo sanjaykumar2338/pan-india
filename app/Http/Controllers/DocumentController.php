@@ -52,7 +52,10 @@ class DocumentController extends Controller
         $parts = explode('.', (string) $data['retail_rupees']);
         $paise = (int) $parts[0] * 100 + (int) str_pad($parts[1] ?? '0', 2, '0');
         $old = $shipment->retail_charge_paise;
-        $shipment->update(['retail_charge_paise' => $paise]);
+        if ($paise < (int) $shipment->quoted_amount_paise) {
+            throw ValidationException::withMessages(['retail_rupees' => 'Final customer price cannot be below the wallet deduction.']);
+        }
+        $shipment->update(['retail_charge_paise' => $paise, 'agent_commission_paise' => $paise - (int) $shipment->quoted_amount_paise]);
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'shipment.retail_charge_updated', 'subject_type' => Shipment::class, 'subject_id' => $shipment->id, 'metadata' => ['from_paise' => $old, 'to_paise' => $paise]]);
 
         return back()->with('status', 'Retail price saved. Wallet charge is unchanged.');

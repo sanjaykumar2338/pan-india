@@ -3,5 +3,5 @@
 <div class="row">Booking ID: {{ $shipment->reference }}<br>AWB: {{ $shipment->tracking_number }}<br>Date: {{ $shipment->created_at->format('d M Y H:i') }}</div>
 <div class="row">Sender: {{ $shipment->sender_name }} · {{ $shipment->sender_mobile }}<br>Receiver: {{ $shipment->recipient_name }} · {{ $shipment->recipient_mobile }}<br>Destination PIN: {{ $shipment->destination_pincode }}</div>
 <div class="row">Weight: {{ $shipment->weight_grams }} g<br>Courier: Delhivery One</div>
-<div class="price">Retail charge ₹{{ number_format($retailPaise/100,2) }}</div><p style="text-align:center">Thank you</p>
+<div class="price">Final Customer Price ₹{{ number_format($retailPaise/100,2) }}</div><p style="text-align:center">Thank you</p>
 </div></body></html>

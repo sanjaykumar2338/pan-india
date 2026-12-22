@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
+    <script>window.addEventListener('pageshow', function (event) { if (event.persisted) window.location.reload(); });</script>
     @include('shared.site-meta', ['indexable' => false, 'metaDescription' => 'Sign in to the ZUPOMNI courier portal to manage parcel bookings, pickups and your agent account.'])
     @php $appName = \App\Models\SystemSetting::where('key','app_name')->value('value') ?? 'Courier Portal'; @endphp
     <title>@yield('title','Overview') · {{ $appName }}</title>

@@ -10,6 +10,7 @@ use App\Services\Courier\CourierManager;
 use App\Services\Courier\PickupLocationService;
 use App\Services\Courier\PickupRequestService;
 use App\Services\Wallet\WalletService;
+use App\Services\Commission\AgentPrice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
@@ -41,7 +42,9 @@ class DelhiveryController extends Controller
         $data = $request->validate($this->bookingRules() + ['pickup_location_id' => 'nullable|integer']);
         $quote = $bookings->quote($request->user(), $data);
 
-        return back()->withInput()->with('quote', $quote);
+        $request->session()->put('wallet_quote_paise', $quote['total_paise']);
+
+        return back()->withInput();
     }
 
     public function book(Request $request, BookingService $bookings)
@@ -49,8 +52,11 @@ class DelhiveryController extends Controller
         $data = $request->validate($this->bookingRules() + [
             'idempotency_key' => 'required|uuid', 'pickup_location_id' => 'nullable|integer', 'sender_name' => 'required|string|max:100', 'sender_mobile' => 'required|regex:/^[6-9][0-9]{9}$/',
             'recipient_name' => 'required|string|max:100', 'recipient_mobile' => 'required|regex:/^[6-9][0-9]{9}$/', 'destination_address' => 'required|string|max:500',
-            'seller_gst_tin' => 'required|string|max:20', 'hsn_code' => 'required|string|max:20', 'invoice_reference' => 'required|string|max:100', 'product_description' => 'required|string|max:200', 'package_value_rupees' => 'required|integer|min:1|max:50000']);
+            'seller_gst_tin' => 'required|string|max:20', 'hsn_code' => 'required|string|max:20', 'invoice_reference' => 'required|string|max:100', 'product_description' => 'required|string|max:200', 'package_value_rupees' => 'required|integer|min:1|max:50000',
+            'agent_commission_rupees' => ['nullable', 'regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/D']]);
+        $data['agent_commission_paise'] = AgentPrice::paise($data['agent_commission_rupees'] ?? null);
         $shipment = $bookings->book($request->user(), $data);
+        $request->session()->forget('wallet_quote_paise');
 
         return redirect()->route('agent.shipments')->with('status', 'Booking '.$shipment->reference.': '.str_replace('_', ' ', $shipment->status).'.');
     }

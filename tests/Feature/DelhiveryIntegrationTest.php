@@ -80,6 +80,16 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(3, Http::recorded()->count());
     }
 
+    public function test_agent_quote_only_shows_wallet_rate_and_negative_margin_is_rejected(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => false]);
+        $this->actingAs($agent)->post(route('agent.book-parcel.quote'), $this->data())->assertRedirect();
+        $this->get(route('agent.book-parcel'))->assertOk()->assertSee('Courier Rate (Wallet Deduction)')->assertSee('150.00')->assertDontSee('Base courier estimate')->assertDontSee('Admin commission');
+        $this->post(route('agent.book-parcel.store'), $this->data() + ['agent_commission_rupees' => '-1'])->assertSessionHasErrors('agent_commission_rupees');
+        $this->assertSame(0, Shipment::count());
+    }
+
     public function test_embargoed_pincode_is_not_treated_as_serviceable(): void
     {
         [, $provider] = $this->setupCourier();
@@ -141,6 +151,43 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(1, Shipment::count());
         $this->assertSame(4, WalletTransaction::count());
         Http::assertSentCount(4);
+    }
+
+    public function test_agent_margin_is_persisted_without_affecting_wallet_or_exposing_admin_costs(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-MARGIN']]]);
+        $data = $this->data() + ['agent_commission_paise' => 2001, 'quoted_amount_paise' => 1, 'retail_charge_paise' => 1];
+        $shipment = app(BookingService::class)->book($agent, $data);
+        $this->assertSame(15000, (int) $shipment->quoted_amount_paise);
+        $this->assertSame(2001, (int) $shipment->agent_commission_paise);
+        $this->assertSame(17001, (int) $shipment->retail_charge_paise);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $this->actingAs($agent)->get(route('agent.shipments'))->assertOk()->assertSee('170.01')->assertDontSee('Courier cost:')->assertDontSee('Admin commission:');
+        $csv = $this->get(route('agent.reports.export', ['format' => 'csv', 'period' => 'daily']))->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('Admin commission paise', $csv);
+        $this->assertStringNotContainsString('Courier cost paise', $csv);
+        $this->assertStringContainsString('Courier Rate (Wallet Deduction) paise', $csv);
+        $this->actingAs(User::factory()->create(['role' => 'super_admin', 'status' => 'active']))->get(route('admin.parcels'))->assertOk()->assertSee('Courier cost:')->assertSee('Admin commission:');
+    }
+
+    public function test_zero_margin_and_insufficient_wallet_keep_prices_and_ledger_intact(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-ZERO']]]);
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame(0, (int) $shipment->agent_commission_paise);
+        $this->assertSame(15000, (int) $shipment->retail_charge_paise);
+        app(WalletService::class)->apply($agent->wallet, 'debit', 65000, 'prior-charge');
+        $data = $this->data();
+        $data['idempotency_key'] = '22222222-2222-4222-8222-222222222222';
+        try {
+            app(BookingService::class)->book($agent, $data);
+            $this->fail('Booking should require available funds.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('wallet', $e->errors());
+        }
+        $this->assertSame(1, Shipment::count());
     }
 
     public function test_admin_cancellation_confirms_with_delhivery_without_refunding_wallet_charge(): void
