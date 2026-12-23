@@ -34,7 +34,7 @@ class DelhiveryController extends Controller
         $availablePickups = $provider ? $locations->authorized($request->user(), $provider)->get() : collect();
         $registeredPickups = $availablePickups->filter(fn ($location) => $location->status === 'registered' && filled($location->external_id));
 
-        return view('agent.book-parcel', ['pickup' => $pickup, 'availablePickups' => $availablePickups, 'registeredPickups' => $registeredPickups, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid()]);
+        return view('agent.book-parcel', ['pickup' => $pickup, 'availablePickups' => $availablePickups, 'registeredPickups' => $registeredPickups, 'provider' => $provider, 'wallet' => $wallets->ensure($request->user()), 'availablePaise' => $wallets->available($wallets->ensure($request->user())), 'key' => (string) Str::uuid(), 'defaultMarginPaise' => AgentPrice::defaultPaise($request->user(), (int) $request->session()->get('wallet_quote_paise', 0))]);
     }
 
     public function quote(Request $request, BookingService $bookings)
@@ -43,6 +43,10 @@ class DelhiveryController extends Controller
         $quote = $bookings->quote($request->user(), $data);
 
         $request->session()->put('wallet_quote_paise', $quote['total_paise']);
+
+        if ($request->expectsJson()) {
+            return response()->json(['wallet_charge_paise' => $quote['total_paise'], 'agent_commission_paise' => AgentPrice::defaultPaise($request->user(), $quote['total_paise'])]);
+        }
 
         return back()->withInput();
     }
@@ -53,8 +57,11 @@ class DelhiveryController extends Controller
             'idempotency_key' => 'required|uuid', 'pickup_location_id' => 'nullable|integer', 'sender_name' => 'required|string|max:100', 'sender_mobile' => 'required|regex:/^[6-9][0-9]{9}$/',
             'recipient_name' => 'required|string|max:100', 'recipient_mobile' => 'required|regex:/^[6-9][0-9]{9}$/', 'destination_address' => 'required|string|max:500',
             'seller_gst_tin' => 'required|string|max:20', 'hsn_code' => 'required|string|max:20', 'invoice_reference' => 'required|string|max:100', 'product_description' => 'required|string|max:200', 'package_value_rupees' => 'required|integer|min:1|max:50000',
+            'commission_override' => 'nullable|in:0,1',
             'agent_commission_rupees' => ['nullable', 'regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/D']]);
-        $data['agent_commission_paise'] = AgentPrice::paise($data['agent_commission_rupees'] ?? null);
+        if ($request->input('commission_override') === '1' || (! $request->exists('commission_override') && $request->filled('agent_commission_rupees'))) {
+            $data['agent_commission_paise'] = AgentPrice::paise($data['agent_commission_rupees'] ?? null);
+        }
         $shipment = $bookings->book($request->user(), $data);
         $request->session()->forget('wallet_quote_paise');
 

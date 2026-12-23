@@ -143,6 +143,7 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::post('/rto/{shipment}/sync', [NdrController::class, 'syncTracking'])->name('rto.sync');
     Route::get('/rto', [NdrController::class, 'agentRto'])->name('rto');
     Route::get('/profile', [AgentController::class, 'profile'])->name('profile');
+    Route::patch('/profile/commission', [AgentController::class, 'updateCommission'])->name('profile.commission');
     Route::get('/shop-changes', [PickupLocationChangeController::class, 'agentIndex'])->name('shop-changes');
     Route::post('/shop-changes/{location}', [PickupLocationChangeController::class, 'store'])->name('shop-changes.store');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');

@@ -7,6 +7,7 @@ use App\Models\CourierPickupLocation;
 use App\Models\Shipment;
 use App\Models\User;
 use App\Services\Commission\CommissionCalculator;
+use App\Services\Commission\AgentPrice;
 use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,7 +41,7 @@ class BookingService
 
     public function book(User $agent, array $data): Shipment
     {
-        if (! is_int($data['agent_commission_paise'] ?? 0) || ($data['agent_commission_paise'] ?? 0) < 0) {
+        if (array_key_exists('agent_commission_paise', $data) && (! is_int($data['agent_commission_paise']) || $data['agent_commission_paise'] < 0)) {
             throw ValidationException::withMessages(['agent_commission_rupees' => 'Enter a valid nonnegative commission.']);
         }
         $provider = $this->manager->active('delhivery');
@@ -65,6 +66,7 @@ class BookingService
         }
         $data['pickup_location_id'] = $pickup->id;
         $quote = $this->quote($agent, $data);
+        $data['agent_commission_paise'] ??= AgentPrice::defaultPaise($agent, $quote['total_paise']);
         [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote) {
             $existing = Shipment::where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {

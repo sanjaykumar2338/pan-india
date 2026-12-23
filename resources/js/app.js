@@ -85,6 +85,62 @@ Alpine.data('filePreview', () => ({
     },
 }));
 
+Alpine.data('rateQuote', () => ({
+    loading: false,
+    error: '',
+    async calculate(event) {
+        this.error = '';
+        this.loading = true;
+        try {
+            const form = event.target;
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {Accept: 'application/json'},
+                body: new FormData(form),
+                credentials: 'same-origin',
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                this.error = Object.values(result.errors || {}).flat().join(' ') || result.message || 'Could not calculate this rate.';
+                return;
+            }
+            window.dispatchEvent(new CustomEvent('wallet-quote', {detail: result}));
+        } catch {
+            this.error = 'Could not calculate this rate. Please try again.';
+        } finally {
+            this.loading = false;
+        }
+    },
+}));
+
+Alpine.data('bookingPrice', (initialWallet, fixedPaise, basisPoints, initialOverride, initialMargin) => ({
+    wallet: initialWallet,
+    fixedPaise,
+    basisPoints,
+    override: initialOverride,
+    margin: initialMargin,
+    init() {
+        if (!this.override) this.margin = (this.defaultMarginPaise / 100).toFixed(2);
+    },
+    get defaultMarginPaise() {
+        if (this.wallet === null) return this.basisPoints ? 0 : this.fixedPaise;
+        return this.basisPoints ? Math.floor((this.wallet * this.basisPoints + 5000) / 10000) : this.fixedPaise;
+    },
+    get marginPaise() {
+        return /^\d{1,7}(\.\d{0,2})?$/.test(this.margin) ? Math.round(Number(this.margin) * 100) : null;
+    },
+    get total() {
+        return this.wallet === null || this.marginPaise === null ? '—' : ((this.wallet + this.marginPaise) / 100).toFixed(2);
+    },
+    get walletDisplay() {
+        return this.wallet === null ? '—' : (this.wallet / 100).toFixed(2);
+    },
+    setWallet(paise) {
+        this.wallet = paise;
+        if (!this.override) this.margin = (this.defaultMarginPaise / 100).toFixed(2);
+    },
+}));
+
 window.Alpine = Alpine;
 Alpine.start();
 

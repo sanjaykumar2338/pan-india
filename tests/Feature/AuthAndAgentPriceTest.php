@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\CourierProvider;
 use App\Models\CommissionSetting;
+use App\Models\AgentProfile;
 use App\Services\Commission\AgentPrice;
 use App\Services\Commission\CommissionCalculator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,5 +56,9 @@ class AuthAndAgentPriceTest extends TestCase
         $quote = app(CommissionCalculator::class)->quote($provider->load('commission'), 6598);
         $this->assertSame(7598, $quote['total_paise']);
         $this->assertSame(9598, $quote['total_paise'] + AgentPrice::paise('20.00'));
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        AgentProfile::create(['user_id' => $agent->id, 'shop_name' => 'Shop', 'shop_address' => 'Road', 'city' => 'City', 'state' => 'State', 'pincode' => '380001', 'default_commission_type' => 'percentage', 'default_commission_basis_points' => 1000]);
+        $this->assertSame(760, AgentPrice::defaultPaise($agent, 7598));
+        $this->assertSame(8358, 7598 + AgentPrice::defaultPaise($agent, 7598));
     }
 }

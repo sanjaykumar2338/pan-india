@@ -90,6 +90,72 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(0, Shipment::count());
     }
 
+    public function test_agent_default_settings_persist_across_login_and_are_isolated(): void
+    {
+        [$agent] = $this->setupCourier();
+        $agent->update(['password' => 'LongPassword#123']);
+        $other = User::factory()->create(['role' => 'agent', 'status' => 'active']);
+        AgentProfile::create(['user_id' => $other->id, 'shop_name' => 'Other', 'shop_address' => 'Road', 'city' => 'Surat', 'state' => 'Gujarat', 'pincode' => '395001']);
+
+        $this->actingAs($agent)->patch(route('agent.profile.commission'), ['default_commission_type' => 'percentage', 'default_commission_value' => '10.00'])->assertRedirect();
+        $this->assertDatabaseHas('agent_profiles', ['user_id' => $agent->id, 'default_commission_type' => 'percentage', 'default_commission_basis_points' => 1000]);
+        $this->post(route('logout'))->assertRedirect(route('login'));
+        $this->post(route('login.store'), ['email' => $agent->email, 'password' => 'LongPassword#123'])->assertRedirect();
+        $this->get(route('agent.profile'))->assertOk()->assertSee('10.00');
+        $this->actingAs($other)->get(route('agent.profile'))->assertOk()->assertSee('Default Commission');
+        $this->assertSame(0, (int) $other->profile->default_commission_basis_points);
+        $this->patch(route('agent.profile.commission'), ['default_commission_type' => 'percentage', 'default_commission_value' => '100.01'])->assertSessionHasErrors('default_commission_value');
+        $this->patch(route('agent.profile.commission'), ['default_commission_type' => 'fixed', 'default_commission_value' => '-1'])->assertSessionHasErrors('default_commission_value');
+        $this->assertSame(1000, (int) $agent->profile->fresh()->default_commission_basis_points);
+    }
+
+    public function test_fixed_default_applies_to_booking_without_changing_wallet_charge(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->actingAs($agent)->patch(route('agent.profile.commission'), ['default_commission_type' => 'fixed', 'default_commission_value' => '20.01'])->assertRedirect();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-FIXED']]]);
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame(2001, (int) $shipment->agent_commission_paise);
+        $this->assertSame(17001, (int) $shipment->retail_charge_paise);
+        $this->assertSame(15000, (int) $shipment->quoted_amount_paise);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+    }
+
+    public function test_percentage_default_and_explicit_zero_override_keep_receipts_private(): void
+    {
+        [$agent] = $this->setupCourier();
+        $agent->profile->update(['default_commission_type' => 'percentage', 'default_commission_basis_points' => 1000]);
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-PERCENT']]]);
+        $quote = $this->actingAs($agent)->postJson(route('agent.book-parcel.quote'), $this->data())->assertOk()->assertJson(['wallet_charge_paise' => 15000, 'agent_commission_paise' => 1500]);
+        $this->assertArrayNotHasKey('base_paise', $quote->json());
+        $this->assertArrayNotHasKey('margin_paise', $quote->json());
+        $this->post(route('agent.book-parcel.store'), $this->data() + ['commission_override' => '0', 'agent_commission_rupees' => '0', 'retail_charge_paise' => 1])->assertRedirect(route('agent.shipments'));
+        $shipment = Shipment::where('idempotency_key', $this->data()['idempotency_key'])->firstOrFail();
+        $this->assertSame(1500, (int) $shipment->agent_commission_paise);
+        $this->assertSame(16500, (int) $shipment->retail_charge_paise);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $receipt = view('pdf.receipt', ['shipment' => $shipment->load('user.profile'), 'layout' => 'thermal', 'retailPaise' => $shipment->retail_charge_paise])->render();
+        $this->assertStringContainsString('165.00', $receipt);
+        $this->assertStringNotContainsString('Admin commission', $receipt);
+        $this->assertStringNotContainsString('Courier cost', $receipt);
+
+    }
+
+    public function test_zero_override_does_not_change_saved_percentage_or_wallet_charge(): void
+    {
+        [$agent] = $this->setupCourier();
+        $agent->profile->update(['default_commission_type' => 'percentage', 'default_commission_basis_points' => 1000]);
+        $data = $this->data();
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-ZERO-OVERRIDE']]]);
+        $this->actingAs($agent)->post(route('agent.book-parcel.store'), $data + ['commission_override' => '1', 'agent_commission_rupees' => '0', 'retail_charge_paise' => 1])->assertRedirect(route('agent.shipments'));
+        $override = Shipment::where('idempotency_key', $data['idempotency_key'])->firstOrFail();
+        $this->assertSame('booked', $override->status);
+        $this->assertSame(0, (int) $override->agent_commission_paise);
+        $this->assertSame(15000, (int) $override->retail_charge_paise);
+        $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
+        $this->assertSame(1000, (int) $agent->profile->fresh()->default_commission_basis_points);
+    }
+
     public function test_embargoed_pincode_is_not_treated_as_serviceable(): void
     {
         [, $provider] = $this->setupCourier();

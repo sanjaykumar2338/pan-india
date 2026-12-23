@@ -2,10 +2,21 @@
 
 namespace App\Services\Commission;
 
+use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 class AgentPrice
 {
+    public static function defaultPaise(User $agent, int $walletChargePaise): int
+    {
+        $profile = $agent->profile;
+        if ($profile?->default_commission_type === 'percentage') {
+            return intdiv($walletChargePaise * (int) $profile->default_commission_basis_points + 5000, 10000);
+        }
+
+        return (int) ($profile?->default_commission_fixed_paise ?? 0);
+    }
+
     public static function paise(?string $rupees): int
     {
         $rupees = $rupees === null || $rupees === '' ? '0' : $rupees;

@@ -12,6 +12,7 @@ use App\Services\Payments\RazorpayService;
 use App\Services\Reporting\DashboardActivity;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\Request;
+use App\Services\Commission\AgentPrice;
 
 class AgentController extends Controller
 {
@@ -47,6 +48,25 @@ class AgentController extends Controller
     public function profile(Request $request)
     {
         return view('agent.profile', ['agent' => $request->user()->load('profile')]);
+    }
+
+    public function updateCommission(Request $request)
+    {
+        $data = $request->validate([
+            'default_commission_type' => 'required|in:fixed,percentage',
+            'default_commission_value' => ['required', 'regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/D'],
+        ]);
+        $value = AgentPrice::paise($data['default_commission_value']);
+        if ($data['default_commission_type'] === 'percentage' && $value > 10000) {
+            return back()->withErrors(['default_commission_value' => 'Percentage cannot exceed 100%.'])->withInput();
+        }
+        $request->user()->profile()->update([
+            'default_commission_type' => $data['default_commission_type'],
+            'default_commission_fixed_paise' => $data['default_commission_type'] === 'fixed' ? $value : 0,
+            'default_commission_basis_points' => $data['default_commission_type'] === 'percentage' ? $value : 0,
+        ]);
+
+        return back()->with('status', 'Default commission saved.');
     }
 
     public function wallet(Request $request, WalletService $wallets, RazorpayService $razorpay)
