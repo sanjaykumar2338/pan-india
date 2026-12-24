@@ -15,12 +15,11 @@ class AdminProfileTest extends TestCase
 
     public function test_super_admin_can_update_own_details_with_current_password(): void
     {
-        config()->set('auth.super_admin_reset_email', 'admin-recovery@example.test');
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'password' => 'CurrentAdminPassword#123']);
         $other = User::factory()->create(['role' => 'agent', 'email' => 'taken@example.test']);
 
         $this->actingAs($admin)->get(route('admin.profile'))
-            ->assertOk()->assertSee('Manage profile')->assertSee($admin->email)->assertSee('admin-recovery@example.test');
+            ->assertOk()->assertSee('Manage profile')->assertSee($admin->email)->assertSee('receive password reset links');
         $this->get(route('admin.dashboard'))->assertSee(route('admin.profile'));
 
         $details = ['name' => 'New Admin Name', 'email' => 'new-admin@example.test', 'mobile' => '9876543210'];
@@ -35,6 +34,7 @@ class AdminProfileTest extends TestCase
             ->assertRedirect(route('admin.profile'));
         $this->assertSame('New Admin Name', $admin->fresh()->name);
         $this->assertSame('new-admin@example.test', $admin->fresh()->email);
+        $this->assertSame('new-admin@example.test', $admin->fresh()->routeNotificationForMail(new \App\Notifications\ResetPasswordMail('token')));
         $this->assertSame('9876543210', $admin->fresh()->mobile);
         $this->assertSame('super_admin', $admin->fresh()->role);
         $this->assertDatabaseHas('audit_logs', ['actor_id' => $admin->id, 'action' => 'admin.profile.updated']);

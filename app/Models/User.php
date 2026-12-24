@@ -19,19 +19,7 @@ class User extends Authenticatable
 
     public function routeNotificationForMail($notification): string
     {
-        $account = $this->notificationAccount();
-        $email = $account->notificationEmail();
-
-        if ($account->role === 'super_admin' && $notification instanceof ResetPasswordMail) {
-            $recipient = config('auth.super_admin_reset_email');
-            if (! is_string($recipient) || ! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
-                throw new RuntimeException('Super Admin reset email is not configured. Set SUPER_ADMIN_RESET_EMAIL and rebuild the configuration cache.');
-            }
-
-            return $recipient;
-        }
-
-        return $email;
+        return $this->notificationEmail();
     }
 
     public function notificationAccount(): self

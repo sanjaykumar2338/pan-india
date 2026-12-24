@@ -114,6 +114,4 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
-    'super_admin_reset_email' => env('SUPER_ADMIN_RESET_EMAIL'),
-
 ];

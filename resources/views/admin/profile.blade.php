@@ -8,7 +8,7 @@
 <div class="dashboard-pair items-start">
     <section class="card">
         <h2 class="mb-2 text-lg font-semibold">Account details</h2>
-        <p class="mb-5 text-sm text-slate-600">Your email address is used to sign in. Password reset links are sent to {{ config('auth.super_admin_reset_email') }}.</p>
+        <p class="mb-5 text-sm text-slate-600">Your email address is used to sign in and receive password reset links.</p>
         <form method="post" action="{{ route('admin.profile.update') }}" class="grid gap-4">
             @csrf @method('PATCH')
             <div><label class="label" for="name">Full name</label><input class="field" id="name" name="name" value="{{ old('name', $admin->name) }}" autocomplete="name" maxlength="100" required></div>
