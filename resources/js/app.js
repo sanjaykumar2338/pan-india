@@ -144,6 +144,18 @@ Alpine.data('bookingPrice', (initialWallet, fixedPaise, basisPoints, initialOver
 window.Alpine = Alpine;
 Alpine.start();
 
+document.addEventListener('input', event => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.dataset.digitLimit) return;
+    const limit = Number(input.dataset.digitLimit);
+    const digits = input.value.replace(/\D/g, '').slice(0, limit);
+    if (input.value === digits) return;
+    const cursor = input.selectionStart ?? input.value.length;
+    const nextCursor = input.value.slice(0, cursor).replace(/\D/g, '').slice(0, limit).length;
+    input.value = digits;
+    input.setSelectionRange(nextCursor, nextCursor);
+});
+
 const dialog = document.querySelector('#action-confirm');
 document.addEventListener('submit', event => {
     const form = event.target;
