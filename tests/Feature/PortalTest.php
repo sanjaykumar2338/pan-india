@@ -9,6 +9,7 @@ use App\Notifications\ResetPasswordMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -157,5 +158,32 @@ class PortalTest extends TestCase
         $this->seed();
 
         $this->assertTrue(Hash::check('NewAdminPassword#456', $admin->fresh()->password));
+    }
+
+    public function test_super_admin_with_a_non_bcrypt_password_can_recover_through_reset(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        DB::table('users')->where('id', $admin->id)->update(['password' => 'legacy-non-bcrypt-hash']);
+
+        $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'OldAdminPassword#123'])
+            ->assertRedirect()->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->post(route('password.email'), ['email' => $admin->email])->assertSessionHas('status');
+        $notification = Notification::sent($admin, ResetPasswordMail::class)->first();
+        $resetUrl = $notification->toMail($admin)->viewData['actionUrl'];
+        $this->post(route('password.update'), [
+            'token' => basename(parse_url($resetUrl, PHP_URL_PATH)),
+            'email' => $admin->email,
+            'password' => 'NewAdminPassword#456',
+            'password_confirmation' => 'NewAdminPassword#456',
+        ])->assertRedirect(route('admin.login'));
+
+        $this->assertTrue(Hash::check('NewAdminPassword#456', $admin->fresh()->password));
+        $this->assertSame('bcrypt', Hash::info($admin->fresh()->password)['algoName']);
+        $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'NewAdminPassword#456'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($admin);
     }
 }

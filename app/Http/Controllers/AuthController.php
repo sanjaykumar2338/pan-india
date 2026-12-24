@@ -13,8 +13,10 @@ use App\Notifications\WelcomeMail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 class AuthController extends Controller
 {
@@ -30,8 +32,17 @@ class AuthController extends Controller
         $data[] = fn ($query) => $adminAccess
             ? $query->whereIn('role', ['super_admin', 'operations', 'support_ndr', 'finance', 'kyc_staff'])->where('status', 'active')
             : $query->where('role', 'agent');
-        if (! Auth::attempt($data, $request->boolean('remember'))) {
-            return back()->withErrors(['email' => 'Invalid credentials.'])->onlyInput('email');
+        try {
+            $authenticated = Auth::attempt($data, $request->boolean('remember'));
+        } catch (RuntimeException $exception) {
+            if (! str_starts_with($exception->getMessage(), 'This password does not use the ')) {
+                throw $exception;
+            }
+
+            $authenticated = false;
+        }
+        if (! $authenticated) {
+            return back()->withErrors(['email' => 'Invalid credentials. Use Forgot password to set a new password if needed.'])->onlyInput('email');
         }
         $request->session()->regenerate();
 
@@ -100,7 +111,7 @@ class AuthController extends Controller
     {
         $request->validate(['token' => 'required', 'email' => 'required|email', 'password' => 'required|min:12|confirmed']);
         $status = Password::reset($request->only('email', 'password', 'password_confirmation', 'token'), function (User $user, string $password) {
-            $user->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
+            $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save();
             $user->notify(new PasswordChangedMail);
         });
 
