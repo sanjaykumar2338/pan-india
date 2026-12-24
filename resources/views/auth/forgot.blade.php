@@ -6,5 +6,5 @@
     <div><label for="email" class="label">Email address</label><input id="email" class="field" type="email" name="email" autocomplete="email" value="{{ old('email') }}" required autofocus></div>
     <button class="btn w-full">Send reset link <x-icon name="arrow-right"/></button>
 </form>
-<p class="auth-footer"><a class="action-link" href="{{ route('login') }}">Back to sign in</a></p>
+<p class="auth-footer"><a class="action-link" href="{{ route($adminAccess ? 'admin.login' : 'login') }}">Back to sign in</a></p>
 @endsection

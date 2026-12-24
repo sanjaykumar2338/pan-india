@@ -116,4 +116,46 @@ class PortalTest extends TestCase
         ])->assertRedirect(route('login'));
         $this->assertTrue(Hash::check('NewLongPassword#456', $user->fresh()->password));
     }
+
+    public function test_super_admin_password_reset_updates_the_admin_user_and_allows_admin_login(): void
+    {
+        Notification::fake();
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'password' => 'OldAdminPassword#123']);
+        $agent = User::factory()->create(['role' => 'agent', 'status' => 'active', 'password' => 'AgentPassword#123']);
+
+        $this->get(route('admin.login'))->assertSee(route('password.request', ['admin' => 1]));
+        $this->get(route('password.request', ['admin' => 1]))->assertSee(route('admin.login'));
+        $this->post(route('password.email'), ['email' => $admin->email])->assertSessionHas('status');
+        Notification::assertSentTo($admin, ResetPasswordMail::class);
+
+        $notification = Notification::sent($admin, ResetPasswordMail::class)->first();
+        $resetUrl = $notification->toMail($admin)->viewData['actionUrl'];
+        $this->get($resetUrl)->assertOk()->assertSee(route('admin.login'));
+
+        $this->post(route('password.update'), [
+            'token' => basename(parse_url($resetUrl, PHP_URL_PATH)),
+            'email' => $admin->email,
+            'password' => 'NewAdminPassword#456',
+            'password_confirmation' => 'NewAdminPassword#456',
+        ])->assertRedirect(route('admin.login'));
+
+        $this->assertTrue(Hash::check('NewAdminPassword#456', $admin->fresh()->password));
+        $this->assertFalse(Hash::check('OldAdminPassword#123', $admin->fresh()->password));
+        $this->assertTrue(Hash::check('AgentPassword#123', $agent->fresh()->password));
+
+        $this->post(route('admin.login.store'), ['email' => $admin->email, 'password' => 'NewAdminPassword#456'])
+            ->assertRedirect(route('admin.dashboard'));
+        $this->assertAuthenticatedAs($admin);
+    }
+
+    public function test_reseeding_does_not_replace_a_reset_super_admin_password(): void
+    {
+        $this->seed();
+        $admin = User::where('email', 'admin@example.test')->firstOrFail();
+        $admin->update(['password' => 'NewAdminPassword#456']);
+
+        $this->seed();
+
+        $this->assertTrue(Hash::check('NewAdminPassword#456', $admin->fresh()->password));
+    }
 }

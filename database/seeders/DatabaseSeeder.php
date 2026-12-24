@@ -14,7 +14,7 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $admin = User::updateOrCreate(['email' => 'admin@example.test'], ['name' => 'Super Admin', 'mobile' => '9000000001', 'password' => 'DemoAdmin#2026', 'role' => 'super_admin', 'status' => 'active']);
+        $admin = User::firstOrCreate(['email' => 'admin@example.test'], ['name' => 'Super Admin', 'mobile' => '9000000001', 'password' => 'DemoAdmin#2026', 'role' => 'super_admin', 'status' => 'active']);
         $agent = User::updateOrCreate(['email' => 'agent@example.test'], ['name' => 'Demo Agent', 'mobile' => '9000000002', 'password' => 'DemoAgent#2026', 'role' => 'agent', 'status' => 'active']);
         AgentProfile::updateOrCreate(['user_id' => $agent->id], ['shop_name' => 'Demo Courier Shop', 'shop_address' => '123 Main Road', 'city' => 'Ahmedabad', 'state' => 'Gujarat', 'pincode' => '380001']);
         Wallet::firstOrCreate(['user_id' => $agent->id], ['balance_paise' => 0, 'security_hold_paise' => 0]);

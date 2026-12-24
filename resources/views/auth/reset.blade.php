@@ -8,5 +8,5 @@
     <x-password label="New password" :new="true"/><x-password name="password_confirmation" label="Confirm password" :new="true"/>
     <button class="btn w-full">Update password <x-icon name="arrow-right"/></button>
 </form>
-<p class="auth-footer"><a class="action-link" href="{{ route('login') }}">Back to sign in</a></p>
+<p class="auth-footer"><a class="action-link" href="{{ $loginUrl }}">Back to sign in</a></p>
 @endsection

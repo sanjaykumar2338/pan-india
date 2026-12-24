@@ -8,6 +8,7 @@ use App\Notifications\ResetPasswordMail;
 use App\Notifications\WelcomeMail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
@@ -41,5 +42,21 @@ class AccountEmailTest extends TestCase
         Notification::assertSentTo($staff, PasswordChangedMail::class, 1);
         $this->post(route('password.update'), $data)->assertSessionHasErrors('email');
         Notification::assertSentTo($staff, PasswordChangedMail::class, 1);
+    }
+
+    public function test_only_super_admin_reset_mail_goes_to_the_configured_address(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'email' => 'admin@example.test']);
+        $staff = User::factory()->create(['role' => 'operations', 'status' => 'active', 'email' => 'staff@example.test']);
+        $transport = Mail::mailer()->getSymfonyTransport();
+
+        $this->post(route('password.email'), ['email' => $admin->email])->assertSessionHas('status');
+        $message = $transport->messages()->last()->getOriginalMessage();
+        $this->assertSame(['subhashdesuri@gmail.com'], array_map(fn ($recipient) => $recipient->getAddress(), $message->getTo()));
+        $this->assertStringContainsString('admin%40example.test', $message->getHtmlBody());
+
+        $this->post(route('password.email'), ['email' => $staff->email])->assertSessionHas('status');
+        $this->assertSame(['staff@example.test'], array_map(fn ($recipient) => $recipient->getAddress(), $transport->messages()->last()->getOriginalMessage()->getTo()));
+        $this->assertSame('admin@example.test', $admin->routeNotificationFor('mail', new PasswordChangedMail));
     }
 }

@@ -78,7 +78,7 @@ class AuthController extends Controller
 
     public function forgotForm()
     {
-        return view('auth.forgot');
+        return view('auth.forgot', ['adminAccess' => request()->boolean('admin')]);
     }
 
     public function forgot(Request $request)
@@ -91,7 +91,9 @@ class AuthController extends Controller
 
     public function resetForm(Request $request, string $token)
     {
-        return view('auth.reset', compact('token'));
+        $user = User::where('email', $request->query('email'))->first();
+
+        return view('auth.reset', ['token' => $token, 'loginUrl' => $user?->loginUrl() ?? route('login')]);
     }
 
     public function reset(Request $request)

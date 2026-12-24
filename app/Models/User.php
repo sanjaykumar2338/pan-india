@@ -16,6 +16,15 @@ class User extends Authenticatable
         $this->notify(new ResetPasswordMail($token));
     }
 
+    public function routeNotificationForMail($notification): string
+    {
+        if ($this->role === 'super_admin' && $notification instanceof ResetPasswordMail) {
+            return config('auth.super_admin_reset_email');
+        }
+
+        return $this->email;
+    }
+
     public function loginUrl(): string
     {
         return route($this->role === 'agent' ? 'login' : 'admin.login');
