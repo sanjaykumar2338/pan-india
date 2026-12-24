@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use App\Notifications\ResetPasswordMail;
+use RuntimeException;
 
 class User extends Authenticatable
 {
@@ -18,11 +19,44 @@ class User extends Authenticatable
 
     public function routeNotificationForMail($notification): string
     {
-        if ($this->role === 'super_admin' && $notification instanceof ResetPasswordMail) {
-            return config('auth.super_admin_reset_email');
+        $account = $this->notificationAccount();
+        $email = $account->notificationEmail();
+
+        if ($account->role === 'super_admin' && $notification instanceof ResetPasswordMail) {
+            $recipient = config('auth.super_admin_reset_email');
+            if (! is_string($recipient) || ! filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
+                throw new RuntimeException('Super Admin reset email is not configured. Set SUPER_ADMIN_RESET_EMAIL and rebuild the configuration cache.');
+            }
+
+            return $recipient;
         }
 
-        return $this->email;
+        return $email;
+    }
+
+    public function notificationAccount(): self
+    {
+        $attributes = $this->getAttributes();
+        if (array_key_exists('name', $attributes) && array_key_exists('email', $attributes) && array_key_exists('role', $attributes)) {
+            return $this;
+        }
+
+        $account = $this->exists ? static::query()->find($this->getKey()) : null;
+        if (! $account) {
+            throw new RuntimeException('Cannot resolve the user account for an email notification.');
+        }
+
+        return $account;
+    }
+
+    public function notificationEmail(): string
+    {
+        $email = $this->notificationAccount()->email;
+        if (! is_string($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('The user account has no valid email address for notifications.');
+        }
+
+        return $email;
     }
 
     public function loginUrl(): string

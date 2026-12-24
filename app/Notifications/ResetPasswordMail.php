@@ -17,13 +17,16 @@ class ResetPasswordMail extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $account = $notifiable->notificationAccount();
+        $email = $account->notificationEmail();
+
         return (new MailMessage)->subject('Reset your ZUPOMNI password')->view('emails.account', [
             'heading' => 'Reset your password',
-            'name' => $notifiable->name,
-            'email' => $notifiable->email,
+            'name' => $account->name,
+            'email' => $email,
             'messageText' => 'Use the button below to set a new password. This link expires in 60 minutes and can only be used once. If you did not request this, you can ignore this email.',
             'actionText' => 'Reset password',
-            'actionUrl' => route('password.reset', ['token' => $this->token, 'email' => $notifiable->email]),
+            'actionUrl' => route('password.reset', ['token' => $this->token, 'email' => $email]),
         ]);
     }
 }

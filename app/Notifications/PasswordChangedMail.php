@@ -15,13 +15,16 @@ class PasswordChangedMail extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $account = $notifiable->notificationAccount();
+        $email = $account->notificationEmail();
+
         return (new MailMessage)->subject('Your ZUPOMNI password was changed')->view('emails.account', [
             'heading' => 'Password changed',
-            'name' => $notifiable->name,
-            'email' => $notifiable->email,
+            'name' => $account->name,
+            'email' => $email,
             'messageText' => 'Your ZUPOMNI password was changed successfully. If you did not make this change, contact support immediately.',
             'actionText' => 'Sign in',
-            'actionUrl' => $notifiable->loginUrl(),
+            'actionUrl' => $account->loginUrl(),
         ]);
     }
 }

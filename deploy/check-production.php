@@ -20,6 +20,7 @@ $checks = [
     'SMTP host filled' => ! str_starts_with((string) config('mail.mailers.smtp.host'), 'replace_'),
     'SMTP credentials filled' => ! str_starts_with((string) config('mail.mailers.smtp.username'), 'replace_') && ! str_starts_with((string) config('mail.mailers.smtp.password'), 'replace_') && (string) config('mail.mailers.smtp.password') !== '',
     'verified sender filled' => ! str_starts_with((string) config('mail.from.address'), 'replace_'),
+    'Super Admin reset recipient configured' => filter_var((string) config('auth.super_admin_reset_email'), FILTER_VALIDATE_EMAIL) !== false,
     'database sessions, cache and queue' => config('session.driver') === 'database' && config('cache.default') === 'database' && config('queue.default') === 'database',
     'Razorpay test mode' => config('services.razorpay.mode') === 'test' && config('services.razorpay.live_enabled') === false,
     'courier mutations disabled' => config('services.delhivery.mutations_enabled') === false,

@@ -15,13 +15,16 @@ class WelcomeMail extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $account = $notifiable->notificationAccount();
+        $email = $account->notificationEmail();
+
         return (new MailMessage)->subject('Welcome to ZUPOMNI')->view('emails.account', [
             'heading' => 'Welcome to ZUPOMNI',
-            'name' => $notifiable->name,
-            'email' => $notifiable->email,
+            'name' => $account->name,
+            'email' => $email,
             'messageText' => 'Your registration was successful. Your agent account is pending KYC approval. We will review your documents before you can use agent services.',
             'actionText' => 'Agent sign in',
-            'actionUrl' => $notifiable->loginUrl(),
+            'actionUrl' => $account->loginUrl(),
         ]);
     }
 }
