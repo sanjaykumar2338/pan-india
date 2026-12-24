@@ -29,7 +29,7 @@
                     </button>
                     <div class="account-menu" x-show="open" x-cloak>
                         <strong>{{ $user->name }}</strong><small>{{ $user->email }}</small>
-                        @if($user->isActiveAgent())<a href="{{ route('agent.profile') }}"><x-icon name="circle-user-round"/>My profile</a>@endif
+                        @if($user->role === 'super_admin')<a href="{{ route('admin.profile') }}"><x-icon name="circle-user-round"/>Manage profile</a>@elseif($user->isActiveAgent())<a href="{{ route('agent.profile') }}"><x-icon name="circle-user-round"/>My profile</a>@endif
                         <form method="post" action="{{ route('logout') }}">@csrf<button><x-icon name="log-out"/>Sign out</button></form>
                     </div>
                 </div>

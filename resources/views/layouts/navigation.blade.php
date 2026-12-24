@@ -5,6 +5,7 @@
         'Customer care' => [['Support Tickets','support','messages-square'], ['NDR Management','ndr','triangle-alert'], ['RTO Management','rto','rotate-ccw']],
         'Finance' => [['Wallets','wallets','wallet'], ['Transactions','transactions','arrow-left-right'], ['Commission settings','commissions','percent'], ['Reports','reports','chart-no-axes-combined']],
         'Administration' => [['Courier APIs','providers','cable'], ['Business settings','settings','settings-2'], ['Manage staff','staff','users-round']],
+        'Account' => [['Manage profile','profile','circle-user-round']],
     ] : ($user->isStaff() ? array_filter([
         'Workspace' => $user->hasPermission('calculator.view') ? [['Pincode calculator','calculator','calculator']] : [],
         'Operations' => $user->hasPermission('ndr.manage') ? [['NDR management','ndr','triangle-alert'], ['RTO management','rto','rotate-ccw']] : [],

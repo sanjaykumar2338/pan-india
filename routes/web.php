@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminProfileController;
 use App\Http\Controllers\AgentController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DelhiveryAdminController;
@@ -43,6 +44,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 Route::get('/agent/status', fn () => view('agent.status'))->middleware('auth')->name('agent.status');
 Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');
+    Route::get('/profile', [AdminProfileController::class, 'show'])->name('profile');
+    Route::patch('/profile', [AdminProfileController::class, 'update'])->name('profile.update');
+    Route::patch('/profile/password', [AdminProfileController::class, 'updatePassword'])->name('profile.password');
     Route::get('/agents', [AdminController::class, 'agents'])->name('agents');
     Route::get('/agents/{agent}', [AdminController::class, 'showAgent'])->name('agent.show');
     Route::patch('/agents/{agent}/status', [AdminController::class, 'status'])->name('agent.status');
