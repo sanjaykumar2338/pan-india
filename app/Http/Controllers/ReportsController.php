@@ -43,7 +43,7 @@ class ReportsController extends Controller
         $recharges = $this->dated(PaymentTransaction::with('user.profile')->where('status', 'completed')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'updated_at');
         $inward = $this->dated(InwardParcel::with('user.profile')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'received_date');
         $outward = $this->dated(ParcelHandover::with('user.profile')->when($agentId, fn ($q) => $q->where('user_id', $agentId)), $filters, 'handed_at');
-        $disputes = $this->dated(WeightDispute::with('shipment.user.profile')->whereHas('shipment', fn ($q) => $q->when($agentId, fn ($q) => $q->where('user_id', $agentId))), $filters);
+        $disputes = $this->dated(WeightDispute::with('shipment.user.profile')->where('status', 'settled')->whereHas('shipment', fn ($q) => $q->when($agentId, fn ($q) => $q->where('user_id', $agentId))), $filters);
         $weightCharges = (clone $disputes)->sum('amount_paise');
         $retail = (clone $bookings)->sum(DB::raw('COALESCE(retail_charge_paise, quoted_amount_paise)'));
         $cost = (clone $bookings)->sum('base_rate_paise');

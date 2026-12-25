@@ -119,7 +119,7 @@ class PickupLifecycleTest extends TestCase
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('pickup_location_id', $exception->errors());
         }
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         $this->assertDatabaseCount('shipments', 0);
     }
 

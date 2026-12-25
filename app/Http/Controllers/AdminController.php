@@ -82,9 +82,10 @@ class AdminController extends Controller
         return Storage::disk('local')->download($document->path, $document->original_name);
     }
 
-    public function shipments()
+    public function shipments(Request $request)
     {
-        return view('shared.shipments', ['shipments' => Shipment::with('user')->latest()->paginate(20), 'admin' => true]);
+        $awb = $request->validate(['awb' => 'nullable|string|max:100'])['awb'] ?? null;
+        return view('shared.shipments', ['shipments' => Shipment::with(['user', 'weightDisputes'])->when($awb, fn ($q) => $q->where('tracking_number', $awb))->latest()->paginate(20), 'admin' => true, 'awb' => $awb]);
     }
 
     private function filters(Request $request): array

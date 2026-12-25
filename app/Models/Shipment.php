@@ -24,4 +24,9 @@ class Shipment extends Model
     {
         return $this->hasMany(ShipmentEvent::class);
     }
+
+    public function weightDisputes()
+    {
+        return $this->hasMany(WeightDispute::class);
+    }
 }

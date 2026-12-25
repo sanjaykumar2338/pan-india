@@ -47,7 +47,7 @@ class PublicHomepageTest extends TestCase
             SystemSetting::updateOrCreate(['key' => $slug.'_status'], ['value' => 'draft']);
         }
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
-        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200',
+        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '300',
             'public_brand' => 'ZUPOMNI Support', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210',
             'public_email' => 'help@example.com', 'public_address' => 'Updated office <script>alert(1)</script>'];
         $this->actingAs($admin)->put('/admin/settings', $data)->assertSessionHasNoErrors()->assertRedirect();
@@ -107,7 +107,7 @@ class PublicHomepageTest extends TestCase
 
     public function test_only_admin_can_edit_public_settings_and_policy_text_is_escaped(): void
     {
-        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210', 'privacy-policy' => '<script>alert(1)</script>', 'privacy-policy_format' => 'text'];
+        $data = ['app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '300', 'public_phone' => '+919876543210', 'public_whatsapp' => '919876543210', 'privacy-policy' => '<script>alert(1)</script>', 'privacy-policy_format' => 'text'];
         $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
         $this->actingAs($agent)->put('/admin/settings', $data)->assertForbidden();
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);

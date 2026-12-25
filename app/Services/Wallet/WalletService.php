@@ -14,7 +14,7 @@ class WalletService
 {
     public function reservePaise(): int
     {
-        return max(20000, (int) (SystemSetting::where('key', 'security_hold_paise')->value('value') ?? 20000));
+        return max(30000, (int) (SystemSetting::where('key', 'security_hold_paise')->value('value') ?? 30000));
     }
 
     public function minimumRechargePaise(): int
@@ -33,7 +33,7 @@ class WalletService
 
     public function available(Wallet $wallet): int
     {
-        if (WeightDispute::whereHas('shipment', fn ($q) => $q->where('user_id', $wallet->user_id))->whereColumn('recovered_paise', '<', 'amount_paise')->exists()) {
+        if (WeightDispute::where('status', 'settled')->whereHas('shipment', fn ($q) => $q->where('user_id', $wallet->user_id))->whereColumn('recovered_paise', '<', 'amount_paise')->exists()) {
             return 0;
         }
 
@@ -87,7 +87,7 @@ class WalletService
         DB::transaction(function () use ($wallet) {
             $locked = Wallet::whereKey($wallet->id)->lockForUpdate()->firstOrFail();
             $disputes = WeightDispute::whereHas('shipment', fn ($q) => $q->where('user_id', $locked->user_id))
-                ->whereColumn('recovered_paise', '<', 'amount_paise')->orderBy('id')->lockForUpdate()->get();
+                ->where('status', 'settled')->whereColumn('recovered_paise', '<', 'amount_paise')->orderBy('id')->lockForUpdate()->get();
             foreach ($disputes as $dispute) {
                 $remaining = (int) $dispute->amount_paise - (int) $dispute->recovered_paise;
                 $amount = min($remaining, max(0, (int) $locked->balance_paise - (int) $locked->security_hold_paise));

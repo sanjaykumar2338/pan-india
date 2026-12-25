@@ -54,9 +54,9 @@ class DashboardPresentationTest extends TestCase
             $this->put(route('admin.provider.update', $provider), ['commission_percent' => $invalid] + $fields)
                 ->assertSessionHasErrors('commission_percent');
         }
-        $this->put(route('admin.settings.update'), ['app_name' => 'Courier Portal', 'minimum_recharge_rupees' => '500.01', 'security_hold_rupees' => '200.50'])
+        $this->put(route('admin.settings.update'), ['app_name' => 'Courier Portal', 'minimum_recharge_rupees' => '500.01', 'security_hold_rupees' => '300.50'])
             ->assertSessionHasNoErrors();
         $this->assertDatabaseHas('system_settings', ['key' => 'minimum_recharge_paise', 'value' => '50001']);
-        $this->assertDatabaseHas('system_settings', ['key' => 'security_hold_paise', 'value' => '20050']);
+        $this->assertDatabaseHas('system_settings', ['key' => 'security_hold_paise', 'value' => '30050']);
     }
 }

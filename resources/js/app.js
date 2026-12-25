@@ -85,9 +85,18 @@ Alpine.data('filePreview', () => ({
     },
 }));
 
+Alpine.data('weightCalculator', (weight = '', unit = 'gm', length_cm = '', width_cm = '', height_cm = '') => ({
+    weight, unit, length_cm, width_cm, height_cm,
+    get actual() { return Math.ceil(Number(this.weight || 0) * (this.unit === 'kg' ? 1000 : 1)); },
+    get volumetric() { return Math.ceil(Number(this.length_cm || 0) * Number(this.width_cm || 0) * Number(this.height_cm || 0) / 5); },
+    get chargeable() { return Math.max(this.actual, this.volumetric); },
+}));
+
 Alpine.data('rateQuote', () => ({
     loading: false,
     error: '',
+    modes: null,
+    money(paise) { return (paise / 100).toFixed(2); },
     async calculate(event) {
         this.error = '';
         this.loading = true;
@@ -104,6 +113,7 @@ Alpine.data('rateQuote', () => ({
                 this.error = Object.values(result.errors || {}).flat().join(' ') || result.message || 'Could not calculate this rate.';
                 return;
             }
+            this.modes = result.modes;
             window.dispatchEvent(new CustomEvent('wallet-quote', {detail: result}));
         } catch {
             this.error = 'Could not calculate this rate. Please try again.';
@@ -115,6 +125,8 @@ Alpine.data('rateQuote', () => ({
 
 Alpine.data('bookingPrice', (initialWallet, fixedPaise, basisPoints, initialOverride, initialMargin) => ({
     wallet: initialWallet,
+    modes: null,
+    mode: 'surface',
     fixedPaise,
     basisPoints,
     override: initialOverride,
@@ -138,6 +150,14 @@ Alpine.data('bookingPrice', (initialWallet, fixedPaise, basisPoints, initialOver
     setWallet(paise) {
         this.wallet = paise;
         if (!this.override) this.margin = (this.defaultMarginPaise / 100).toFixed(2);
+    },
+    setModes(modes) {
+        this.modes = modes;
+        if (!modes[this.mode]?.available) this.mode = modes.surface?.available ? 'surface' : 'express';
+        this.selectMode();
+    },
+    selectMode() {
+        this.setWallet(this.modes?.[this.mode]?.wallet_charge_paise ?? null);
     },
 }));
 

@@ -173,8 +173,8 @@ class NewModulesTest extends TestCase
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery One', 'api_token' => 'read-only-token', 'environment' => 'production']);
         CommissionSetting::create(['courier_provider_id' => $provider->id, 'type' => 'fixed', 'fixed_paise' => 2500]);
-        $this->actingAs($admin)->post(route('admin.calculator'), ['origin' => '110001', 'destination' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'payment_mode' => 'Pre-paid'])->assertOk()->assertSee('Final shipping price')->assertSee('Origin')->assertSee('110001')->assertSee('500 grams');
-        Http::assertSentCount(3);
+        $this->actingAs($admin)->post(route('admin.calculator'), ['origin' => '110001', 'destination' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'payment_mode' => 'Pre-paid'])->assertOk()->assertSee('Final shipping price')->assertSee('Origin')->assertSee('110001')->assertSee('500 gm');
+        Http::assertSentCount(4);
     }
 
     public function test_new_module_navigation_is_available_to_admins_and_agents(): void

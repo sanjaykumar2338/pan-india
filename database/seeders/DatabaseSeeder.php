@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
         Wallet::firstOrCreate(['user_id' => $agent->id], ['balance_paise' => 0, 'security_hold_paise' => 0]);
         $provider = CourierProvider::firstOrCreate(['code' => 'delhivery'], ['name' => 'Delhivery One', 'enabled' => false, 'environment' => 'sandbox', 'connection_status' => 'not_connected', 'master_wallet_alert_paise' => 200000]);
         CommissionSetting::firstOrCreate(['courier_provider_id' => $provider->id], ['type' => 'fixed', 'fixed_paise' => 0, 'percentage_basis_points' => 0]);
-        foreach (['app_name' => 'Courier Portal', 'minimum_recharge_paise' => '50000', 'security_hold_paise' => '20000', 'currency' => 'INR', 'timezone' => 'Asia/Kolkata'] as $key => $value) {
+        foreach (['app_name' => 'Courier Portal', 'minimum_recharge_paise' => '50000', 'security_hold_paise' => '30000', 'currency' => 'INR', 'timezone' => 'Asia/Kolkata'] as $key => $value) {
             SystemSetting::firstOrCreate(['key' => $key], ['value' => $value]);
         }
     }

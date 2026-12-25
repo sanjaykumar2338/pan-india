@@ -56,7 +56,7 @@ class ClientPoliciesTest extends TestCase
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $this->actingAs($admin)->put('/admin/settings', [
-            'app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '200',
+            'app_name' => 'ZUPOMNI', 'minimum_recharge_rupees' => '500', 'security_hold_rupees' => '300',
             'privacy-policy' => '<h1 onclick="alert(1)">Revised policy</h1><ul><li>Retained list</li></ul><script>alert(1)</script><a href="javascript:alert(1)">Unsafe link</a><img src=x onerror=alert(1)>',
             'privacy-policy_format' => 'html', 'privacy-policy_status' => 'draft',
         ])->assertSessionHasNoErrors();

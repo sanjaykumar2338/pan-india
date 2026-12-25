@@ -33,7 +33,7 @@ class AgentController extends Controller
     public function shipments(Request $request)
     {
         $filters = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d|after_or_equal:from', 'status' => 'nullable|in:reserved,needs_reconciliation,booked,failed']);
-        $query = Shipment::where('user_id', $request->user()->id);
+        $query = Shipment::with('weightDisputes')->where('user_id', $request->user()->id);
         if (! empty($filters['from'])) { $query->whereDate('created_at', '>=', $filters['from']); }
         if (! empty($filters['to'])) { $query->whereDate('created_at', '<=', $filters['to']); }
         if (! empty($filters['status'])) { $query->where('status', $filters['status']); }

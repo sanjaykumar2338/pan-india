@@ -6,6 +6,7 @@ use App\Models\CourierPickupLocation;
 use App\Models\CourierProvider;
 use App\Models\Shipment;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\Pool;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -131,7 +132,7 @@ class DelhiveryProvider implements CourierProviderInterface
             throw ValidationException::withMessages(['weight_grams' => 'Weight must be positive.']);
         }
         try {
-            $r = $this->client($provider)->retry(2, 200, throw: false)->get($this->url($provider, '/api/kinko/v1/invoice/charges/.json'), ['md' => 'S', 'cgm' => $weightGrams, 'o_pin' => $origin, 'd_pin' => $destination, 'ss' => 'Delivered', 'pt' => 'Pre-paid']);
+            $r = $this->client($provider)->retry(2, 200, throw: false)->get($this->url($provider, '/api/kinko/v1/invoice/charges/.json'), $this->rateParams($origin, $destination, $weightGrams, 'S'));
         } catch (\Throwable $e) {
             $this->logFailure('estimate', 0);
             throw new RuntimeException('Rate lookup unavailable.');
@@ -140,6 +141,41 @@ class DelhiveryProvider implements CourierProviderInterface
             $this->logFailure('estimate', $r->status());
             throw new RuntimeException('Rate lookup unavailable.');
         }
+        return $this->parseRate($r)['charge_paise'];
+    }
+
+    public function estimateModes(CourierProvider $provider, string $origin, string $destination, int $weightGrams): array
+    {
+        try {
+            $responses = Http::pool(fn (Pool $pool) => [
+            $pool->as('surface')->withHeaders(['Authorization' => 'Token '.$provider->api_token, 'Accept' => 'application/json'])->timeout(10)->get($this->url($provider, '/api/kinko/v1/invoice/charges/.json'), $this->rateParams($origin, $destination, $weightGrams, 'S')),
+            $pool->as('express')->withHeaders(['Authorization' => 'Token '.$provider->api_token, 'Accept' => 'application/json'])->timeout(10)->get($this->url($provider, '/api/kinko/v1/invoice/charges/.json'), $this->rateParams($origin, $destination, $weightGrams, 'E')),
+            ], 2);
+        } catch (\Throwable $exception) {
+            $this->logFailure('estimate_modes', 0);
+            return ['surface' => null, 'express' => null];
+        }
+        $modes = [];
+        foreach (['surface', 'express'] as $mode) {
+            try {
+                $response = $responses[$mode] ?? null;
+                $modes[$mode] = $response instanceof \Illuminate\Http\Client\Response && $response->successful() ? $this->parseRate($response) : null;
+            } catch (\Throwable $exception) {
+                $modes[$mode] = null;
+                $this->logFailure('estimate_'.$mode, 0);
+            }
+        }
+
+        return $modes;
+    }
+
+    private function rateParams(string $origin, string $destination, int $grams, string $mode): array
+    {
+        return ['md' => $mode, 'cgm' => $grams, 'o_pin' => $origin, 'd_pin' => $destination, 'ss' => 'Delivered', 'pt' => 'Pre-paid'];
+    }
+
+    private function parseRate($r): array
+    {
         $value = $r->json('total_amount');
         if (is_array($r->json()) && array_is_list($r->json())) {
             $value = $r->json('0.total_amount');
@@ -152,7 +188,13 @@ class DelhiveryProvider implements CourierProviderInterface
             throw new RuntimeException('Invalid rate precision.');
         }
 
-        return (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '0', 2, '0');
+        $payload = $r->json();
+        if (is_array($payload) && array_is_list($payload)) {
+            $payload = $payload[0] ?? [];
+        }
+        $days = $payload['estimated_delivery_days'] ?? $payload['delivery_days'] ?? null;
+
+        return ['charge_paise' => (int) $parts[1] * 100 + (int) str_pad($parts[2] ?? '0', 2, '0'), 'estimated_delivery_days' => filter_var($days, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null];
     }
 
     public function registerPickup(CourierProvider $provider, CourierPickupLocation $location): array
@@ -217,7 +259,7 @@ class DelhiveryProvider implements CourierProviderInterface
     public function createShipment(CourierProvider $provider, Shipment $shipment, CourierPickupLocation $pickup): array
     {
         $this->mutationAllowed();
-        $body = ['shipments' => [['client' => $provider->client_name, 'seller_gst_tin' => $shipment->seller_gst_tin, 'hsn_code' => $shipment->hsn_code, 'invoice_reference' => $shipment->invoice_reference, 'products_desc' => $shipment->product_description, 'total_amount' => $shipment->package_value_paise / 100, 'name' => $shipment->recipient_name, 'add' => $shipment->destination_address, 'pin' => $shipment->destination_pincode, 'phone' => $shipment->recipient_mobile, 'order' => $shipment->reference, 'payment_mode' => 'Pre-paid', 'weight' => $shipment->weight_grams, 'shipment_length' => $shipment->length_cm, 'shipment_width' => $shipment->width_cm, 'shipment_height' => $shipment->height_cm]], 'pickup_location' => ['name' => $pickup->external_id]];
+        $body = ['shipments' => [['client' => $provider->client_name, 'seller_gst_tin' => $shipment->seller_gst_tin, 'hsn_code' => $shipment->hsn_code, 'invoice_reference' => $shipment->invoice_reference, 'products_desc' => $shipment->product_description, 'total_amount' => $shipment->package_value_paise / 100, 'name' => $shipment->recipient_name, 'add' => $shipment->destination_address, 'pin' => $shipment->destination_pincode, 'phone' => $shipment->recipient_mobile, 'order' => $shipment->reference, 'payment_mode' => 'Pre-paid', 'shipping_mode' => $shipment->shipping_mode === 'express' ? 'Express' : 'Surface', 'weight' => $shipment->actual_weight_grams ?? $shipment->weight_grams, 'shipment_length' => $shipment->length_cm, 'shipment_width' => $shipment->width_cm, 'shipment_height' => $shipment->height_cm]], 'pickup_location' => ['name' => $pickup->external_id]];
         try {
             $r = $this->client($provider)->asForm()->post($this->url($provider, '/api/cmu/create.json'), ['format' => 'json', 'data' => json_encode($body, JSON_THROW_ON_ERROR)]);
         } catch (\Throwable $e) {

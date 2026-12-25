@@ -7,7 +7,7 @@
     <label class="block">Application name<input class="field" name="app_name" value="{{ old('app_name',$settings['app_name']??'Courier Portal') }}" required></label>
     <div class="grid gap-4 sm:grid-cols-2">
         <x-amount name="minimum_recharge_rupees" label="Minimum wallet recharge" min="500" :value="$settings['minimum_recharge_paise']??50000"/>
-        <x-amount name="security_hold_rupees" label="Agent security hold" min="200" :value="$settings['security_hold_paise']??20000"/>
+        <x-amount name="security_hold_rupees" label="Agent security hold" min="300" :value="max(30000, $settings['security_hold_paise']??30000)"/>
     </div>
     <p class="text-sm text-slate-500">{{ $settings['currency']??'INR' }} · {{ $settings['timezone']??'Asia/Kolkata' }}</p>
     <h2>Public website</h2>

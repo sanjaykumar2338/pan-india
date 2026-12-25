@@ -65,6 +65,8 @@ Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')-
     Route::post('/parcels/{shipment}/cancel', [DelhiveryAdminController::class, 'cancelShipment'])->name('parcels.cancel');
     Route::post('/parcels/{shipment}/cancel/reconcile', [DelhiveryAdminController::class, 'reconcileCancellation'])->name('parcels.cancel.reconcile');
     Route::post('/parcels/{shipment}/weight-disputes', [WeightDisputeController::class, 'store'])->name('parcels.weight-disputes');
+    Route::post('/weight-disputes/by-awb', [WeightDisputeController::class, 'storeByAwb'])->name('weight-disputes.by-awb');
+    Route::post('/weight-disputes/{dispute}/review', [WeightDisputeController::class, 'review'])->name('weight-disputes.review');
     Route::get('/pickup-locations', [DelhiveryAdminController::class, 'locations'])->name('pickup-locations');
     Route::get('/shop-changes', [PickupLocationChangeController::class, 'adminIndex'])->name('shop-changes');
     Route::post('/shop-changes/{change}/review', [PickupLocationChangeController::class, 'review'])->name('shop-changes.review');
@@ -127,6 +129,7 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::get('/book-parcel', [DelhiveryController::class, 'form'])->name('book-parcel');
     Route::post('/book-parcel/quote', [DelhiveryController::class, 'quote'])->name('book-parcel.quote');
     Route::post('/book-parcel', [DelhiveryController::class, 'book'])->name('book-parcel.store');
+    Route::post('/weight-disputes/{dispute}/answer', [WeightDisputeController::class, 'agentAction'])->name('weight-disputes.answer');
     Route::get('/pickup-request', [DelhiveryController::class, 'pickupForm'])->name('pickup-request');
     Route::post('/pickup-request', [DelhiveryController::class, 'pickup'])->name('pickup-request.store');
     Route::get('/transactions', [AgentController::class, 'transactions'])->name('transactions');
@@ -152,3 +155,4 @@ Route::middleware(['auth', RequireRole::class.':agent'])->prefix('agent')->name(
     Route::post('/shop-changes/{location}', [PickupLocationChangeController::class, 'store'])->name('shop-changes.store');
     Route::get('/{feature}', [AgentController::class, 'future'])->whereIn('feature', ['inward-entry', 'outward-entry', 'pickup-manifest', 'print-labels'])->name('future');
 });
+Route::get('/weight-disputes/{dispute}/proof', [WeightDisputeController::class, 'proof'])->middleware('auth')->name('weight-disputes.proof');

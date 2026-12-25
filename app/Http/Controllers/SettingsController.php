@@ -95,13 +95,13 @@ class SettingsController extends Controller
     public function saveBusiness(Request $request)
     {
         DisplayAmount::read($request, 'minimum_recharge_rupees', 'minimum_recharge_paise', ['min:500']);
-        DisplayAmount::read($request, 'security_hold_rupees', 'security_hold_paise', ['min:200']);
+        DisplayAmount::read($request, 'security_hold_rupees', 'security_hold_paise', ['min:300']);
         $policyRules = [];
         foreach (array_keys(PublicController::POLICIES) as $slug) {
             $policyRules[$slug.'_format'] = 'sometimes|required|in:text,html';
             $policyRules[$slug.'_status'] = 'sometimes|required|in:draft,final';
         }
-        $data = $request->validate($policyRules + ['public_brand' => 'sometimes|required|string|max:100', 'public_email' => 'sometimes|required|email|max:254', 'public_address' => 'sometimes|required|string|max:500', 'public_phone' => ['nullable', 'regex:/^\+?[0-9]{10,15}$/'], 'public_whatsapp' => ['nullable', 'regex:/^[0-9]{10,15}$/'], 'privacy-policy' => 'nullable|string|max:20000', 'terms-and-conditions' => 'nullable|string|max:20000', 'refund-cancellation-policy' => 'nullable|string|max:20000', 'app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:20000']);
+        $data = $request->validate($policyRules + ['public_brand' => 'sometimes|required|string|max:100', 'public_email' => 'sometimes|required|email|max:254', 'public_address' => 'sometimes|required|string|max:500', 'public_phone' => ['nullable', 'regex:/^\+?[0-9]{10,15}$/'], 'public_whatsapp' => ['nullable', 'regex:/^[0-9]{10,15}$/'], 'privacy-policy' => 'nullable|string|max:20000', 'terms-and-conditions' => 'nullable|string|max:20000', 'refund-cancellation-policy' => 'nullable|string|max:20000', 'app_name' => 'required|string|max:100', 'minimum_recharge_paise' => 'required|integer|min:50000', 'security_hold_paise' => 'required|integer|min:30000']);
         $before = SystemSetting::whereIn('key', array_keys($data))->pluck('value', 'key')->all();
         foreach ($data as $key => $value) {
             SystemSetting::updateOrCreate(['key' => $key], ['value' => $value ?? '']);

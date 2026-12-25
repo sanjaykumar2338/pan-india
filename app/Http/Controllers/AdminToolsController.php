@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CourierProvider;
 use App\Services\Commission\CommissionCalculator;
 use App\Services\Courier\DelhiveryProvider;
+use App\Services\Courier\ShipmentWeight;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -25,7 +26,8 @@ class AdminToolsController extends Controller
                 $pickup = $locations->select($request->user(), $pickupProvider, $selection['pickup_location_id']);
                 $request->merge(['origin' => $pickup->pincode]);
             }
-            $data = $request->validate(['pickup_location_id' => 'nullable|integer', 'origin' => 'required|regex:/^[1-9][0-9]{5}$/', 'destination' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000', 'length_cm' => 'required|integer|min:1|max:500', 'width_cm' => 'required|integer|min:1|max:500', 'height_cm' => 'required|integer|min:1|max:500', 'payment_mode' => 'required|in:Pre-paid']);
+            $data = $request->validate(['pickup_location_id' => 'nullable|integer', 'origin' => 'required|regex:/^[1-9][0-9]{5}$/', 'destination' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => ['required', 'regex:/^\d{1,5}(?:\.\d{1,3})?$/D'], 'weight_unit' => 'nullable|in:gm,kg', 'length_cm' => 'required|integer|min:1|max:200', 'width_cm' => 'required|integer|min:1|max:200', 'height_cm' => 'required|integer|min:1|max:200', 'payment_mode' => 'required|in:Pre-paid']);
+            $weights = ShipmentWeight::from($data);
             $input = $data;
             $provider = CourierProvider::where('code', 'delhivery')->whereNotNull('api_token')->first();
             if (! $provider) {
@@ -33,8 +35,8 @@ class AdminToolsController extends Controller
             } else {
                 try {
                     $serviceable = $courier->serviceable($provider, $data['origin']) && $courier->serviceable($provider, $data['destination']);
-                    $base = $serviceable ? $courier->estimate($provider, $data['origin'], $data['destination'], $data['weight_grams']) : 0;
-                    $quote = ['serviceable' => $serviceable, 'base_paise' => $base, 'commission' => $serviceable ? $commission->quote($provider, $base) : null, 'dimensions' => [$data['length_cm'], $data['width_cm'], $data['height_cm']]];
+                    $rates = $serviceable ? $courier->estimateModes($provider, $data['origin'], $data['destination'], $weights['chargeable_weight_grams']) : ['surface' => null, 'express' => null];
+                    $quote = ['serviceable' => $serviceable, 'weights' => $weights, 'modes' => collect($rates)->map(fn ($rate) => $rate ? ['quote' => $commission->quote($provider, $rate['charge_paise']), 'estimated_delivery_days' => $rate['estimated_delivery_days']] : null)->all()];
                 } catch (Throwable $exception) {
                     $error = 'Delhivery calculator lookup failed.';
                 }

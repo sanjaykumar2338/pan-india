@@ -77,7 +77,7 @@ class DelhiveryIntegrationTest extends TestCase
         $this->fakeCourier(['success' => false]);
         $quote = app(BookingService::class)->quote($agent, $this->data());
         $this->assertSame(['base_paise' => 10000, 'margin_paise' => 5000, 'total_paise' => 15000], $quote);
-        $this->assertSame(3, Http::recorded()->count());
+        $this->assertSame(4, Http::recorded()->count());
     }
 
     public function test_agent_quote_only_shows_wallet_rate_and_negative_margin_is_rejected(): void
@@ -212,11 +212,11 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame('booked', $booking->status);
         $this->assertSame('AWB123', $booking->tracking_number);
         $this->assertSame(85000, (int) $agent->wallet->fresh()->balance_paise);
-        $this->assertSame(65000, app(WalletService::class)->available($agent->wallet->fresh()));
+        $this->assertSame(55000, app(WalletService::class)->available($agent->wallet->fresh()));
         app(BookingService::class)->book($agent, $this->data());
         $this->assertSame(1, Shipment::count());
         $this->assertSame(4, WalletTransaction::count());
-        Http::assertSentCount(4);
+        Http::assertSentCount(5);
     }
 
     public function test_agent_margin_is_persisted_without_affecting_wallet_or_exposing_admin_costs(): void
@@ -244,7 +244,7 @@ class DelhiveryIntegrationTest extends TestCase
         $shipment = app(BookingService::class)->book($agent, $this->data());
         $this->assertSame(0, (int) $shipment->agent_commission_paise);
         $this->assertSame(15000, (int) $shipment->retail_charge_paise);
-        app(WalletService::class)->apply($agent->wallet, 'debit', 65000, 'prior-charge');
+        app(WalletService::class)->apply($agent->wallet, 'debit', 55000, 'prior-charge');
         $data = $this->data();
         $data['idempotency_key'] = '22222222-2222-4222-8222-222222222222';
         try {
@@ -278,7 +278,7 @@ class DelhiveryIntegrationTest extends TestCase
             ->post(route('admin.parcels.cancel', $shipment))
             ->assertRedirect()
             ->assertSessionHasErrors('shipment');
-        $this->assertSame(5, Http::recorded()->count());
+        $this->assertSame(6, Http::recorded()->count());
     }
 
     public function test_uncertain_response_keeps_hold_until_confirmed_failure_releases_it(): void
@@ -288,12 +288,12 @@ class DelhiveryIntegrationTest extends TestCase
         $booking = app(BookingService::class)->book($agent, $this->data());
         $this->assertSame('needs_reconciliation', $booking->status);
         $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
-        $this->assertSame(65000, app(WalletService::class)->available($agent->wallet->fresh()));
+        $this->assertSame(55000, app(WalletService::class)->available($agent->wallet->fresh()));
         app(BookingService::class)->book($agent, $this->data());
         $this->assertSame(1, Shipment::count());
         app(BookingService::class)->settle($booking, 'failed');
         $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
-        $this->assertSame(80000, app(WalletService::class)->available($agent->wallet->fresh()));
+        $this->assertSame(70000, app(WalletService::class)->available($agent->wallet->fresh()));
         $this->assertSame(100000, (int) $agent->wallet->fresh()->balance_paise);
     }
 
@@ -327,7 +327,7 @@ class DelhiveryIntegrationTest extends TestCase
     {
         [$agent] = $this->setupCourier();
         $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'NOPE']]]);
-        app(WalletService::class)->apply($agent->wallet, 'debit', 75000, 'prior-booking');
+        app(WalletService::class)->apply($agent->wallet, 'debit', 70000, 'prior-booking');
         try {
             app(BookingService::class)->book($agent, $this->data());
             $this->fail();
@@ -335,7 +335,7 @@ class DelhiveryIntegrationTest extends TestCase
             $this->assertSame(0, Shipment::count());
         }
         $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
     }
 
     public function test_pickup_registration_and_duplicate_request_controls(): void

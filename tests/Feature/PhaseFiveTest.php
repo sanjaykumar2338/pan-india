@@ -36,26 +36,28 @@ class PhaseFiveTest extends TestCase
         $this->get(route('admin.reports.export', ['format' => 'pdf']))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
-    public function test_weight_dispute_recovery_is_ledgered_and_blocks_bookings_until_paid_and_reserve_restored(): void
+    public function test_weight_dispute_holds_then_settles_only_after_agent_accepts(): void
     {
+        \Illuminate\Support\Facades\Notification::fake();
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
         $agent = User::factory()->create(['role' => 'agent', 'status' => 'active']);
         $wallets = app(WalletService::class);
         $wallet = $wallets->ensure($agent);
-        $wallets->apply($wallet, 'credit', 25000, 'initial-credit');
-        $shipment = Shipment::create(['user_id' => $agent->id, 'reference' => 'BOOKED-1', 'direction' => 'outward', 'status' => 'booked', 'recipient_name' => 'Customer', 'quoted_amount_paise' => 1000]);
-        $this->actingAs($agent)->post(route('admin.parcels.weight-disputes', $shipment), [])->assertForbidden();
-        $this->actingAs($admin)->post(route('admin.parcels.weight-disputes', $shipment), ['reference' => 'CASE-1', 'amount_paise' => 30000, 'reason' => 'Reweighed by courier'])->assertRedirect();
-        $this->assertDatabaseHas('weight_disputes', ['reference' => 'CASE-1', 'recovered_paise' => 25000]);
-        $this->assertDatabaseHas('wallet_transactions', ['type' => 'weight_dispute', 'amount_paise' => 25000]);
-        $this->actingAs($agent)->get(route('agent.reports'))->assertOk()->assertViewHas('summary', fn ($summary) => $summary['weight_charges'] === 30000 && ! isset($summary['courier_cost']));
-        $this->actingAs($admin);
-        $this->post(route('admin.parcels.weight-disputes', $shipment), ['reference' => 'CASE-1', 'amount_paise' => 30000, 'reason' => 'Duplicate'])->assertSessionHasErrors('reference');
-        try { $wallets->apply($wallet, 'hold', 1, 'blocked-hold'); $this->fail('Booking hold should be blocked'); } catch (ValidationException $e) {}
-        $wallets->apply($wallet, 'credit', 30000, 'recharge');
-        $this->assertDatabaseHas('weight_disputes', ['reference' => 'CASE-1', 'recovered_paise' => 30000]);
-        $this->assertSame(5000, $wallets->available($wallet->fresh()));
-        $wallets->apply($wallet, 'hold', 1000, 'new-hold');
-        $this->assertSame(2, WalletTransaction::where('type', 'weight_dispute')->count());
+        $wallets->apply($wallet, 'credit', 100000, 'initial-credit');
+        $shipment = Shipment::create(['user_id' => $agent->id, 'reference' => 'BOOKED-1', 'tracking_number' => 'AWB-1', 'direction' => 'outward', 'status' => 'booked', 'recipient_name' => 'Customer', 'quoted_amount_paise' => 1000]);
+        $data = ['reference' => 'CASE-1', 'revised_weight_grams' => 1500, 'amount_paise' => 30000, 'reason' => 'Reweighed by courier'];
+        $this->actingAs($agent)->post(route('admin.parcels.weight-disputes', $shipment), $data)->assertForbidden();
+        $this->actingAs($admin)->post(route('admin.parcels.weight-disputes', $shipment), $data)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('weight_disputes', ['reference' => 'CASE-1', 'status' => 'pending', 'recovered_paise' => 0]);
+        $this->assertSame(30000, (int) $wallet->fresh()->security_hold_paise);
+        $this->assertSame(40000, $wallets->available($wallet->fresh()));
+        $this->post(route('admin.parcels.weight-disputes', $shipment), $data)->assertSessionHasErrors('reference');
+        $dispute = \App\Models\WeightDispute::firstOrFail();
+        $this->actingAs($agent)->post(route('agent.weight-disputes.answer', $dispute), ['action' => 'accept'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('weight_disputes', ['id' => $dispute->id, 'status' => 'settled', 'recovered_paise' => 30000]);
+        $this->assertSame(70000, (int) $wallet->fresh()->balance_paise);
+        $this->assertSame(0, (int) $wallet->fresh()->security_hold_paise);
+        $this->post(route('agent.weight-disputes.answer', $dispute), ['action' => 'accept'])->assertSessionHasErrors('dispute');
+        $this->assertSame(1, WalletTransaction::where('reference', 'weight-dispute:'.$dispute->id.':debit')->count());
     }
 }

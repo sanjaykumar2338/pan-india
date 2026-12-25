@@ -20,6 +20,18 @@ class BookingService
 
     public function quote(User $agent, array $data): array
     {
+        $mode = $data['shipping_mode'] ?? 'surface';
+        $options = $this->quoteOptions($agent, $data);
+        if (! in_array($mode, ['surface', 'express'], true) || ! $options['modes'][$mode]['available']) {
+            throw ValidationException::withMessages(['shipping_mode' => 'Selected shipping mode is unavailable.']);
+        }
+
+        return $options['modes'][$mode]['quote'];
+    }
+
+    public function quoteOptions(User $agent, array $data): array
+    {
+        $weights = ShipmentWeight::from($data);
         $provider = $this->manager->active('delhivery');
         if (! $agent->isActiveAgent()) {
             throw ValidationException::withMessages(['agent' => 'Agent approval is required.']);
@@ -33,10 +45,13 @@ class BookingService
         if (! $courier->serviceable($provider, $origin) || ! $courier->serviceable($provider, $data['destination_pincode'])) {
             throw ValidationException::withMessages(['pincode' => 'Origin or destination is not serviceable for prepaid shipping.']);
         }
-        // Delhivery's documented rate endpoint accepts chargeable grams, but no dimensions.
-        $base = $courier->estimate($provider, $origin, $data['destination_pincode'], (int) $data['weight_grams']);
+        $rates = $courier->estimateModes($provider, $origin, $data['destination_pincode'], $weights['chargeable_weight_grams']);
+        $modes = [];
+        foreach ($rates as $mode => $rate) {
+            $modes[$mode] = ['available' => $rate !== null, 'quote' => $rate ? $this->calculator->quote($provider, $rate['charge_paise']) : null, 'estimated_delivery_days' => $rate['estimated_delivery_days'] ?? null];
+        }
 
-        return $this->calculator->quote($provider, $base);
+        return ['weights' => $weights, 'modes' => $modes];
     }
 
     public function book(User $agent, array $data): Shipment
@@ -65,16 +80,18 @@ class BookingService
             throw ValidationException::withMessages(['pickup_location_id' => 'Select one of your registered pickup locations.']);
         }
         $data['pickup_location_id'] = $pickup->id;
+        $data['shipping_mode'] ??= 'surface';
+        $weights = ShipmentWeight::from($data);
         $quote = $this->quote($agent, $data);
         $data['agent_commission_paise'] ??= AgentPrice::defaultPaise($agent, $quote['total_paise']);
-        [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote) {
+        [$shipment,$created] = DB::transaction(function () use ($agent, $data, $provider, $pickup, $quote, $weights) {
             $existing = Shipment::where('idempotency_key', $data['idempotency_key'])->first();
             if ($existing) {
                 return [$existing, false];
             }
             $wallet = $this->wallets->ensure($agent);
             $reference = 'PI-'.strtoupper(substr(str_replace('-', '', $data['idempotency_key']), 0, 20));
-            $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'courier_pickup_location_id' => $pickup->id, 'reference' => $reference, 'idempotency_key' => $data['idempotency_key'], 'direction' => 'outward', 'status' => 'reserved', 'sender_name' => $data['sender_name'], 'sender_mobile' => $data['sender_mobile'], 'recipient_name' => $data['recipient_name'], 'recipient_mobile' => $data['recipient_mobile'], 'destination_address' => $data['destination_address'], 'destination_pincode' => $data['destination_pincode'], 'weight_grams' => $data['weight_grams'], 'length_cm' => $data['length_cm'], 'width_cm' => $data['width_cm'], 'height_cm' => $data['height_cm'], 'seller_gst_tin' => $data['seller_gst_tin'], 'hsn_code' => $data['hsn_code'], 'product_description' => $data['product_description'], 'invoice_reference' => $data['invoice_reference'], 'package_value_paise' => $data['package_value_rupees'] * 100, 'base_rate_paise' => $quote['base_paise'], 'commission_paise' => $quote['margin_paise'], 'quoted_amount_paise' => $quote['total_paise'], 'agent_commission_paise' => $data['agent_commission_paise'] ?? 0, 'retail_charge_paise' => $quote['total_paise'] + ($data['agent_commission_paise'] ?? 0)]);
+            $shipment = Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id, 'courier_pickup_location_id' => $pickup->id, 'reference' => $reference, 'idempotency_key' => $data['idempotency_key'], 'direction' => 'outward', 'status' => 'reserved', 'sender_name' => $data['sender_name'], 'sender_mobile' => $data['sender_mobile'], 'recipient_name' => $data['recipient_name'], 'recipient_mobile' => $data['recipient_mobile'], 'destination_address' => $data['destination_address'], 'destination_pincode' => $data['destination_pincode'], 'weight_grams' => $weights['actual_weight_grams'], 'actual_weight_grams' => $weights['actual_weight_grams'], 'volumetric_weight_grams' => $weights['volumetric_weight_grams'], 'chargeable_weight_grams' => $weights['chargeable_weight_grams'], 'shipping_mode' => $data['shipping_mode'], 'length_cm' => $data['length_cm'], 'width_cm' => $data['width_cm'], 'height_cm' => $data['height_cm'], 'seller_gst_tin' => $data['seller_gst_tin'], 'hsn_code' => $data['hsn_code'], 'product_description' => $data['product_description'], 'invoice_reference' => $data['invoice_reference'], 'package_value_paise' => $data['package_value_rupees'] * 100, 'base_rate_paise' => $quote['base_paise'], 'commission_paise' => $quote['margin_paise'], 'quoted_amount_paise' => $quote['total_paise'], 'agent_commission_paise' => $data['agent_commission_paise'] ?? 0, 'retail_charge_paise' => $quote['total_paise'] + ($data['agent_commission_paise'] ?? 0)]);
             $this->wallets->apply($wallet, 'hold', $quote['total_paise'], 'booking:'.$reference.':hold', 'Booking charge reserved');
             $shipment->events()->create(['status' => 'reserved', 'occurred_at' => now()]);
 

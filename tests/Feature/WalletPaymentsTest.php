@@ -40,15 +40,15 @@ class WalletPaymentsTest extends TestCase
         $service = app(WalletService::class);
         $this->assertSame(0, $service->available($wallet));
         $service->apply($wallet, 'credit', 50000, 'credit-1');
-        $this->assertSame(30000, $service->available($wallet->fresh()));
-        $service->apply($wallet, 'hold', 10000, 'hold-1');
         $this->assertSame(20000, $service->available($wallet->fresh()));
-        $service->apply($wallet, 'debit', 20000, 'debit-1');
+        $service->apply($wallet, 'hold', 10000, 'hold-1');
+        $this->assertSame(10000, $service->available($wallet->fresh()));
+        $service->apply($wallet, 'debit', 10000, 'debit-1');
         try {
             $service->apply($wallet, 'debit', 1, 'debit-2');
             $this->fail('Should reject stale-wallet overspend');
         } catch (ValidationException $e) {
-            $this->assertSame(30000, (int) $wallet->fresh()->balance_paise);
+            $this->assertSame(40000, (int) $wallet->fresh()->balance_paise);
         }
         $service->apply($wallet, 'release', 10000, 'release-1');
         $service->apply($wallet, 'refund', 500, 'refund-1');

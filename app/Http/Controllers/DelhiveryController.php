@@ -19,7 +19,7 @@ class DelhiveryController extends Controller
     private function bookingRules(): array
     {
         return [
-            'destination_pincode' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => 'required|integer|min:1|max:30000',
+            'destination_pincode' => 'required|regex:/^[1-9][0-9]{5}$/', 'weight_grams' => ['required', 'regex:/^\d{1,5}(?:\.\d{1,3})?$/D'], 'weight_unit' => 'nullable|in:gm,kg', 'shipping_mode' => 'nullable|in:surface,express',
             'length_cm' => 'required|integer|min:1|max:200', 'width_cm' => 'required|integer|min:1|max:200', 'height_cm' => 'required|integer|min:1|max:200'];
     }
 
@@ -40,12 +40,13 @@ class DelhiveryController extends Controller
     public function quote(Request $request, BookingService $bookings)
     {
         $data = $request->validate($this->bookingRules() + ['pickup_location_id' => 'nullable|integer']);
-        $quote = $bookings->quote($request->user(), $data);
-
-        $request->session()->put('wallet_quote_paise', $quote['total_paise']);
+        $options = $bookings->quoteOptions($request->user(), $data);
+        $selected = $data['shipping_mode'] ?? 'surface';
+        $quote = $options['modes'][$selected]['quote'] ?? null;
+        $request->session()->put('wallet_quote_paise', $quote['total_paise'] ?? null);
 
         if ($request->expectsJson()) {
-            return response()->json(['wallet_charge_paise' => $quote['total_paise'], 'agent_commission_paise' => AgentPrice::defaultPaise($request->user(), $quote['total_paise'])]);
+            return response()->json(['wallet_charge_paise' => $quote['total_paise'] ?? null, 'agent_commission_paise' => $quote ? AgentPrice::defaultPaise($request->user(), $quote['total_paise']) : null, 'weights' => $options['weights'], 'modes' => collect($options['modes'])->map(fn ($mode) => ['available' => $mode['available'], 'courier_charge_paise' => $mode['quote']['base_paise'] ?? null, 'admin_commission_paise' => $mode['quote']['margin_paise'] ?? null, 'wallet_charge_paise' => $mode['quote']['total_paise'] ?? null, 'agent_commission_paise' => $mode['quote'] ? AgentPrice::defaultPaise($request->user(), $mode['quote']['total_paise']) : null, 'estimated_delivery_days' => $mode['estimated_delivery_days']])->all()]);
         }
 
         return back()->withInput();
