@@ -24,7 +24,7 @@ class ResetPasswordMail extends Notification implements ShouldQueue
             'heading' => 'Reset your password',
             'name' => $account->name,
             'email' => $email,
-            'messageText' => 'Use the button below to set a new password. This link expires in 60 minutes and can only be used once. If you did not request this, you can ignore this email.',
+            'messageText' => 'Use the button below to set a new password. This link is valid for 10 minutes. It can only be used once. If you did not request this, you can ignore this email.',
             'actionText' => 'Reset password',
             'actionUrl' => route('password.reset', ['token' => $this->token, 'email' => $email]),
         ]);

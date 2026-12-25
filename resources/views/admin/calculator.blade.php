@@ -15,7 +15,7 @@
 <div class="card mt-4"><h2 class="mb-3 font-semibold">Calculation result</h2>
 <p>Actual: {{ $quote['weights']['actual_weight_grams'] }} gm · Volumetric: {{ $quote['weights']['volumetric_weight_grams'] }} gm · Chargeable: {{ $quote['weights']['chargeable_weight_grams'] }} gm</p>
 @if(!$quote['serviceable'])<p>Pincodes are not serviceable for prepaid shipping.</p>@else
-<div class="mt-3 grid gap-3 sm:grid-cols-2">@foreach(['surface'=>'Surface','express'=>'Express'] as $code=>$label)
+<div class="mt-3 grid gap-3 sm:grid-cols-2">@foreach(['surface'=>'Surface','express'=>'Express / Air'] as $code=>$label)
 <div class="rounded-lg border p-3"><h3 class="font-semibold">{{ $label }}</h3>
 @if($quote['modes'][$code])
 <p>Courier charge: ₹{{ number_format($quote['modes'][$code]['quote']['base_paise']/100,2) }}</p>

@@ -47,6 +47,31 @@ class AccountEmailTest extends TestCase
         Notification::assertSentTo($staff, PasswordChangedMail::class, 1);
     }
 
+    public function test_reset_links_expire_after_ten_minutes_for_every_account_role(): void
+    {
+        Notification::fake();
+
+        foreach (['super_admin', 'operations', 'agent'] as $role) {
+            $user = User::factory()->create(['role' => $role, 'status' => 'active']);
+            $originalPassword = $user->password;
+            $this->post(route('password.email'), ['email' => $user->email])->assertSessionHas('status');
+            $notification = Notification::sent($user, ResetPasswordMail::class)->last();
+            $token = basename(parse_url($notification->toMail($user)->viewData['actionUrl'], PHP_URL_PATH));
+            $this->travel(10)->minutes();
+            $this->travel(1)->second();
+
+            $this->post(route('password.update'), [
+                'email' => $user->email,
+                'token' => $token,
+                'password' => 'NewPassword#123',
+                'password_confirmation' => 'NewPassword#123',
+            ])->assertSessionHasErrors('email');
+
+            $this->assertSame($originalPassword, $user->fresh()->password);
+            $this->travelBack();
+        }
+    }
+
     public function test_password_reset_mail_goes_to_each_accounts_own_email(): void
     {
         $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active', 'email' => 'admin@example.test']);
@@ -58,6 +83,7 @@ class AccountEmailTest extends TestCase
         $message = $transport->messages()->last()->getOriginalMessage();
         $this->assertSame(['admin@example.test'], array_map(fn ($recipient) => $recipient->getAddress(), $message->getTo()));
         $this->assertStringContainsString('admin%40example.test', $message->getHtmlBody());
+        $this->assertStringContainsString('This link is valid for 10 minutes.', $message->getHtmlBody());
 
         $this->post(route('password.email'), ['email' => $staff->email])->assertSessionHas('status');
         $this->assertSame(['staff@example.test'], array_map(fn ($recipient) => $recipient->getAddress(), $transport->messages()->last()->getOriginalMessage()->getTo()));

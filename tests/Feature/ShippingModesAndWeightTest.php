@@ -83,6 +83,25 @@ class ShippingModesAndWeightTest extends TestCase
         });
     }
 
+    public function test_calculator_and_booking_show_express_air_without_changing_mode_value(): void
+    {
+        $agent = $this->setupAgent();
+        $this->actingAs($agent)->get(route('agent.book-parcel'))
+            ->assertOk()
+            ->assertSee('Express / Air')
+            ->assertSee('value="express"', false)
+            ->assertSee('Shipping mode:');
+
+        $this->fakeRates();
+        $admin = User::factory()->create(['role' => 'super_admin', 'status' => 'active']);
+        $this->actingAs($admin)->post(route('admin.calculator'), [
+            'origin' => '110001', 'destination' => '110001',
+            'weight_grams' => '1250', 'weight_unit' => 'gm',
+            'length_cm' => 20, 'width_cm' => 20, 'height_cm' => 20,
+            'payment_mode' => 'Pre-paid',
+        ])->assertOk()->assertSee('Express / Air');
+    }
+
     public function test_unavailable_express_does_not_hide_surface_or_create_hold(): void
     {
         $agent = $this->setupAgent();
