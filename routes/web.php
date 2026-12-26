@@ -41,6 +41,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/reset-password', [AuthController::class, 'reset'])->name('password.update');
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+Route::post('/admin/logout', [AuthController::class, 'logout'])->middleware('auth')->name('admin.logout');
 Route::get('/agent/status', fn () => view('agent.status'))->middleware('auth')->name('agent.status');
 Route::middleware(['auth', RequireRole::class.':super_admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminController::class, 'dashboard'])->name('dashboard');

@@ -24,8 +24,12 @@ class PublicHomepageTest extends TestCase
                 ->assertSee('mailto:support@zupomni.com', false)
                 ->assertSee('https://wa.me/919511731524', false)
                 ->assertSee('Near Pulse Hospital, Tathawade Chowk, Pune, Maharashtra – 411033')
-                ->assertSee('whatsapp-support')
-                ->assertDontSee('/admin-access');
+                ->assertSee('whatsapp-support');
+            if ($path === '/') {
+                $response->assertSee(route('admin.login'))->assertSee('Super Admin Login');
+            } else {
+                $response->assertDontSee('/admin-access');
+            }
             if ($path !== '/') {
                 $response->assertDontSee('Draft — pending client approval');
             }
