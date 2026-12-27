@@ -46,7 +46,7 @@ class DelhiveryController extends Controller
         $request->session()->put('wallet_quote_paise', $quote['total_paise'] ?? null);
 
         if ($request->expectsJson()) {
-            return response()->json(['wallet_charge_paise' => $quote['total_paise'] ?? null, 'agent_commission_paise' => $quote ? AgentPrice::defaultPaise($request->user(), $quote['total_paise']) : null, 'weights' => $options['weights'], 'modes' => collect($options['modes'])->map(fn ($mode) => ['available' => $mode['available'], 'courier_charge_paise' => $mode['quote']['base_paise'] ?? null, 'admin_commission_paise' => $mode['quote']['margin_paise'] ?? null, 'wallet_charge_paise' => $mode['quote']['total_paise'] ?? null, 'agent_commission_paise' => $mode['quote'] ? AgentPrice::defaultPaise($request->user(), $mode['quote']['total_paise']) : null, 'estimated_delivery_days' => $mode['estimated_delivery_days']])->all()]);
+            return response()->json(['wallet_charge_paise' => $quote['total_paise'] ?? null, 'agent_commission_paise' => $quote ? AgentPrice::defaultPaise($request->user(), $quote['total_paise']) : null, 'weights' => $options['weights'], 'modes' => collect($options['modes'])->map(fn ($mode) => ['available' => $mode['available'], 'wallet_charge_paise' => $mode['quote']['total_paise'] ?? null, 'agent_commission_paise' => $mode['quote'] ? AgentPrice::defaultPaise($request->user(), $mode['quote']['total_paise']) : null, 'estimated_delivery_days' => $mode['estimated_delivery_days']])->all()]);
         }
 
         return back()->withInput();
@@ -66,7 +66,11 @@ class DelhiveryController extends Controller
         $shipment = $bookings->book($request->user(), $data);
         $request->session()->forget('wallet_quote_paise');
 
-        return redirect()->route('agent.shipments')->with('status', 'Booking '.$shipment->reference.': '.str_replace('_', ' ', $shipment->status).'.');
+        if ($shipment->status !== 'booked') {
+            return redirect()->route('agent.shipments')->with('error', 'Booking '.$shipment->reference.' is not confirmed. Current status: '.str_replace('_', ' ', $shipment->status).'. Contact support before trying again.');
+        }
+
+        return redirect()->route('agent.shipments')->with('status', 'Booking '.$shipment->reference.' confirmed.');
     }
 
     public function pickupForm(Request $request)
@@ -81,6 +85,10 @@ class DelhiveryController extends Controller
     {
         $data = $request->validate(['requested_date' => 'required|date_format:Y-m-d|after_or_equal:today|before_or_equal:+7 days', 'requested_time' => 'required|date_format:H:i', 'package_count' => 'required|integer|min:1|max:1000']);
         $pickup = $pickups->request($request->user(), $data);
+
+        if ($pickup->status === 'needs_reconciliation') {
+            return back()->with('error', 'Pickup '.$pickup->reference.' is not confirmed. Contact support before trying again.');
+        }
 
         return back()->with('status', 'Pickup '.$pickup->reference.': '.str_replace('_', ' ', $pickup->status).'.');
     }

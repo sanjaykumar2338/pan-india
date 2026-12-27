@@ -263,15 +263,28 @@ class DelhiveryProvider implements CourierProviderInterface
         try {
             $r = $this->client($provider)->asForm()->post($this->url($provider, '/api/cmu/create.json'), ['format' => 'json', 'data' => json_encode($body, JSON_THROW_ON_ERROR)]);
         } catch (\Throwable $e) {
-            $this->logFailure('manifest', 0);
+            Log::warning('Delhivery manifest outcome uncertain', ['shipment_id' => $shipment->id, 'http_status' => 0]);
 
             return ['status' => 'uncertain'];
         }
-        $awb = $r->json('packages.0.waybill');
-        if ($r->successful() && $r->json('success') === true && is_scalar($awb) && (string) $awb !== '') {
-            return ['status' => 'success', 'awb' => (string) $awb];
+        $packages = $r->json('packages');
+        $package = is_array($packages) && count($packages) === 1 ? $packages[0] : null;
+        $awb = is_array($package) ? $package['waybill'] ?? null : null;
+        if ($r->successful() && $r->json('success') === true
+            && is_array($package)
+            && strcasecmp(trim((string) ($package['status'] ?? '')), 'Success') === 0
+            && ($package['refnum'] ?? null) === $shipment->reference
+            && is_string($awb) && preg_match('/^[A-Za-z0-9-]{6,40}$/D', $awb)) {
+            return ['status' => 'success', 'awb' => $awb];
         }
-        $this->logFailure('manifest', $r->status());
+        Log::warning('Delhivery manifest outcome uncertain', [
+            'shipment_id' => $shipment->id,
+            'http_status' => $r->status(),
+            'response_success' => $r->json('success') === true,
+            'package_success' => is_array($package) && strcasecmp(trim((string) ($package['status'] ?? '')), 'Success') === 0,
+            'reference_matches' => is_array($package) && ($package['refnum'] ?? null) === $shipment->reference,
+            'awb_present' => is_string($awb) && $awb !== '',
+        ]);
 
         return ['status' => 'uncertain'];
     }

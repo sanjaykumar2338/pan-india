@@ -21,7 +21,7 @@ class AgentController extends Controller
         $user = $request->user();
         $wallet = $wallets->ensure($user);
 
-        return view('agent.dashboard', ['series' => $activity->series($user->id), 'wallet' => $wallet, 'availablePaise' => $wallets->available($wallet), 'reservePaise' => $wallets->reservePaise(), 'stats' => ['total' => Shipment::where('user_id', $user->id)->count(),
+        return view('agent.dashboard', ['series' => $activity->series($user->id), 'wallet' => $wallet, 'availablePaise' => $wallets->available($wallet), 'reservePaise' => $wallets->reservePaise(), 'stats' => ['total' => Shipment::where('user_id', $user->id)->where('status', 'booked')->count(),
             'inward' => InwardParcel::where('user_id', $user->id)->count(),
             'outward' => ParcelHandover::where('user_id', $user->id)->count(),
             'pickups' => PickupRequest::where('user_id', $user->id)->whereIn('status', ['pending', 'scheduled'])->count()],

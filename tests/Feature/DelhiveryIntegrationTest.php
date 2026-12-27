@@ -55,7 +55,15 @@ class DelhiveryIntegrationTest extends TestCase
                 return Http::response(['total_amount' => '100.00']);
             }
             if (str_contains($r->url(), '/cmu/create.json')) {
-                return Http::response($manifest);
+                $response = $manifest;
+                if (($response['success'] ?? false) === true) {
+                    $order = json_decode($r['data'], true)['shipments'][0]['order'] ?? null;
+                    foreach ($response['packages'] ?? [] as $index => $package) {
+                        $response['packages'][$index] = array_replace(['status' => 'Success', 'refnum' => $order], $package);
+                    }
+                }
+
+                return Http::response($response);
             }
             if (str_contains($r->url(), '/clientwarehouse/create/')) {
                 return Http::response(['success' => true]);
@@ -85,7 +93,11 @@ class DelhiveryIntegrationTest extends TestCase
         [$agent] = $this->setupCourier();
         $this->fakeCourier(['success' => false]);
         $this->actingAs($agent)->post(route('agent.book-parcel.quote'), $this->data())->assertRedirect();
-        $this->get(route('agent.book-parcel'))->assertOk()->assertSee('Courier Rate (Wallet Deduction)')->assertSee('150.00')->assertDontSee('Base courier estimate')->assertDontSee('Admin commission');
+        $this->get(route('agent.book-parcel'))->assertOk()->assertSee('Courier Rate (Wallet Deduction)')->assertSee('150.00')->assertDontSee('Base courier estimate')->assertDontSee('Admin commission')->assertDontSee('Courier charge:');
+        $quote = $this->postJson(route('agent.book-parcel.quote'), $this->data())->assertOk()->json();
+        $this->assertSame(15000, $quote['modes']['surface']['wallet_charge_paise']);
+        $this->assertArrayNotHasKey('courier_charge_paise', $quote['modes']['surface']);
+        $this->assertArrayNotHasKey('admin_commission_paise', $quote['modes']['surface']);
         $this->post(route('agent.book-parcel.store'), $this->data() + ['agent_commission_rupees' => '-1'])->assertSessionHasErrors('agent_commission_rupees');
         $this->assertSame(0, Shipment::count());
     }
@@ -217,6 +229,60 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(1, Shipment::count());
         $this->assertSame(4, WalletTransaction::count());
         Http::assertSentCount(5);
+    }
+
+    public function test_production_manifest_targets_production_with_the_saved_order_reference(): void
+    {
+        [$agent, $provider, $location] = $this->setupCourier();
+        $provider->update(['environment' => 'production']);
+        $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-PRODUCTION']]]);
+
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame('booked', $shipment->status);
+        Http::assertSent(function (HttpRequest $request) use ($shipment, $location) {
+            if ($request->url() !== 'https://track.delhivery.com/api/cmu/create.json') {
+                return false;
+            }
+
+            $body = json_decode($request['data'], true);
+            return $body['shipments'][0]['order'] === $shipment->reference
+                && $body['pickup_location']['name'] === $location->external_id;
+        });
+    }
+
+    public function test_unconfirmed_manifest_package_never_books_or_debits_the_wallet(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->actingAs($agent);
+
+        foreach ([['status' => 'Failed'], ['refnum' => 'OTHER-ORDER'], ['status' => null]] as $index => $package) {
+            $this->fakeCourier(['success' => true, 'packages' => [array_replace(['waybill' => 'AWB-UNCONFIRMED'], $package)]]);
+            $data = $this->data();
+            $data['idempotency_key'] = sprintf('%08d-1111-4111-8111-111111111111', $index + 1);
+            $this->post(route('agent.book-parcel.store'), $data)
+                ->assertRedirect(route('agent.shipments'))
+                ->assertSessionHas('error')
+                ->assertSessionMissing('status');
+        }
+
+        $this->assertSame(3, Shipment::where('status', 'needs_reconciliation')->whereNull('tracking_number')->count());
+        $this->assertSame(45000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::whereIn('type', ['debit', 'release'])->count());
+        $this->get(route('agent.dashboard'))->assertOk()->assertViewHas('stats', fn ($stats) => $stats['total'] === 0);
+    }
+
+    public function test_unconfirmed_pickup_request_is_not_shown_as_success(): void
+    {
+        [$agent] = $this->setupCourier();
+        Http::fake(['*/fm/request/new/' => Http::response(['success' => false])]);
+
+        $this->actingAs($agent)->post(route('agent.pickup-request.store'), [
+            'requested_date' => now()->addDay()->toDateString(),
+            'requested_time' => '14:00',
+            'package_count' => 1,
+        ])->assertRedirect()->assertSessionHas('error')->assertSessionMissing('status');
+
+        $this->assertDatabaseHas('pickup_requests', ['user_id' => $agent->id, 'status' => 'needs_reconciliation', 'external_id' => null]);
     }
 
     public function test_agent_margin_is_persisted_without_affecting_wallet_or_exposing_admin_costs(): void

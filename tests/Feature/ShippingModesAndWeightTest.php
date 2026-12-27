@@ -46,7 +46,7 @@ class ShippingModesAndWeightTest extends TestCase
                 $mode = $r['md'];
                 return $mode === 'E' && ! $expressAvailable ? Http::response(['error' => 'unavailable'], 503) : Http::response(['total_amount' => $mode === 'E' ? '120.00' : '100.00', 'estimated_delivery_days' => $mode === 'E' ? 2 : 5]);
             }
-            if (str_contains($r->url(), '/cmu/create.json')) return Http::response(['success' => true, 'packages' => [['waybill' => 'AWB-EXPRESS']]]);
+            if (str_contains($r->url(), '/cmu/create.json')) return Http::response(['success' => true, 'packages' => [['status' => 'Success', 'refnum' => json_decode($r['data'], true)['shipments'][0]['order'], 'waybill' => 'AWB-EXPRESS']]]);
             return Http::response([], 404);
         });
     }
