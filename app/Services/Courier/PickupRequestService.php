@@ -5,6 +5,7 @@ namespace App\Services\Courier;
 use App\Models\CourierPickupLocation;
 use App\Models\PickupRequest;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -12,16 +13,21 @@ use Illuminate\Validation\ValidationException;
 
 class PickupRequestService
 {
+    public const TIMEZONE = 'Asia/Kolkata';
+    public const MIN_LEAD_MINUTES = 60;
+
     public function __construct(private CourierManager $manager) {}
 
     public function request(User $agent, array $data): PickupRequest
     {
+        $this->validatePickupTime($data);
         $provider = $this->manager->active('delhivery');
         $courier = $this->manager->provider('delhivery');
         if (! $agent->isActiveAgent() || ! $courier->supportsLiveBooking()) {
             throw ValidationException::withMessages(['pickup' => 'Pickup requests are unavailable.']);
         }
-        $location = CourierPickupLocation::where('user_id', $agent->id)->where('courier_provider_id', $provider->id)->where('status', 'registered')->first();
+        $location = CourierPickupLocation::where('user_id', $agent->id)->where('courier_provider_id', $provider->id)
+            ->where('status', 'registered')->whereNotNull('external_id')->where('external_id', '!=', '')->first();
         if (! $location) {
             throw ValidationException::withMessages(['pickup' => 'Registered pickup location required.']);
         }
@@ -52,5 +58,25 @@ class PickupRequestService
         ]);
 
         return $request->fresh();
+    }
+
+    private function validatePickupTime(array $data): void
+    {
+        try {
+            $pickupAt = CarbonImmutable::createFromFormat('!Y-m-d H:i', $data['requested_date'].' '.$data['requested_time'], self::TIMEZONE);
+        } catch (\Throwable) {
+            throw ValidationException::withMessages(['requested_time' => 'Enter a valid pickup date and time in India Standard Time.']);
+        }
+        if (! $pickupAt) {
+            throw ValidationException::withMessages(['requested_time' => 'Enter a valid pickup date and time in India Standard Time.']);
+        }
+
+        $now = CarbonImmutable::now(self::TIMEZONE);
+        if ($pickupAt->toDateString() > $now->addDays(7)->toDateString()) {
+            throw ValidationException::withMessages(['requested_date' => 'Choose a pickup date within the next seven days (India Standard Time).']);
+        }
+        if ($pickupAt->lessThan($now->addMinutes(self::MIN_LEAD_MINUTES))) {
+            throw ValidationException::withMessages(['requested_time' => 'Choose a pickup time at least '.self::MIN_LEAD_MINUTES.' minutes from now (India Standard Time).']);
+        }
     }
 }

@@ -15,6 +15,7 @@ use App\Services\Courier\DelhiveryProvider;
 use App\Services\Courier\PickupLocationService;
 use App\Services\Courier\PickupRequestService;
 use App\Services\Wallet\WalletService;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\Client\ConnectionException;
@@ -285,6 +286,49 @@ class DelhiveryIntegrationTest extends TestCase
         ])->assertRedirect()->assertSessionHas('error')->assertSessionMissing('status');
 
         $this->assertDatabaseHas('pickup_requests', ['user_id' => $agent->id, 'status' => 'needs_reconciliation', 'external_id' => null]);
+    }
+
+    public function test_pickup_time_is_validated_in_india_time_before_any_courier_call(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->travelTo(CarbonImmutable::parse('2026-12-26 14:57:10', 'Asia/Kolkata'));
+        config()->set('app.timezone', 'UTC');
+        $this->fakeCourier(['success' => false]);
+        $this->actingAs($agent);
+
+        foreach (['14:57', '15:57'] as $time) {
+            $this->post(route('agent.pickup-request.store'), [
+                'requested_date' => '2026-12-26', 'requested_time' => $time, 'package_count' => 1,
+            ])->assertSessionHasErrors('requested_time');
+        }
+        $this->post(route('agent.pickup-request.store'), [
+            'requested_date' => '2027-01-03', 'requested_time' => '16:00', 'package_count' => 1,
+        ])->assertSessionHasErrors('requested_date');
+        $this->assertDatabaseCount('pickup_requests', 0);
+        Http::assertNothingSent();
+
+        $this->post(route('agent.pickup-request.store'), [
+            'requested_date' => '2026-12-26', 'requested_time' => '16:00', 'package_count' => 1,
+        ])->assertSessionHasNoErrors()->assertSessionHas('status');
+        $this->assertDatabaseHas('pickup_requests', ['requested_date' => '2026-12-26', 'requested_time' => '16:00', 'status' => 'scheduled']);
+        Http::assertSent(fn (HttpRequest $request) => str_contains($request->url(), '/fm/request/new/')
+            && $request['pickup_date'] === '2026-12-26' && $request['pickup_time'] === '16:00:00');
+        $this->travelBack();
+    }
+
+    public function test_pickup_form_warns_until_its_warehouse_has_a_confirmed_awb(): void
+    {
+        [$agent, $provider, $location] = $this->setupCourier();
+        $this->actingAs($agent)->get(route('agent.pickup-request'))->assertOk()
+            ->assertSee('No confirmed AWB is saved for this pickup warehouse')
+            ->assertSee('Asia/Kolkata');
+
+        Shipment::create(['user_id' => $agent->id, 'courier_provider_id' => $provider->id,
+            'courier_pickup_location_id' => $location->id, 'reference' => 'TEST-CONFIRMED-1',
+            'direction' => 'outward', 'status' => 'booked', 'tracking_number' => 'AWB-CONFIRMED-1',
+            'recipient_name' => 'Recipient']);
+        $this->get(route('agent.pickup-request'))->assertOk()
+            ->assertDontSee('No confirmed AWB is saved for this pickup warehouse');
     }
 
     public function test_agent_margin_is_persisted_without_affecting_wallet_or_exposing_admin_costs(): void

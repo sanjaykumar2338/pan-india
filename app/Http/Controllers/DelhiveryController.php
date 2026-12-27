@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CourierPickupLocation;
 use App\Models\CourierProvider;
 use App\Models\PickupRequest;
+use App\Models\Shipment;
 use App\Services\Courier\BookingService;
 use App\Services\Courier\CourierManager;
 use App\Services\Courier\PickupLocationService;
@@ -76,14 +77,20 @@ class DelhiveryController extends Controller
     public function pickupForm(Request $request)
     {
         $provider = CourierProvider::where('code', 'delhivery')->first();
-        $location = $provider ? CourierPickupLocation::where('user_id', $request->user()->id)->where('courier_provider_id', $provider->id)->first() : null;
+        $location = $provider ? CourierPickupLocation::where('user_id', $request->user()->id)
+            ->where('courier_provider_id', $provider->id)->where('status', 'registered')
+            ->whereNotNull('external_id')->where('external_id', '!=', '')->first() : null;
 
-        return view('agent.pickup', ['location' => $location, 'requests' => PickupRequest::where('user_id', $request->user()->id)->latest()->paginate(20)]);
+        $hasConfirmedAwb = $location && Shipment::where('user_id', $request->user()->id)
+            ->where('courier_pickup_location_id', $location->id)
+            ->where('status', 'booked')->whereNotNull('tracking_number')->where('tracking_number', '!=', '')->exists();
+
+        return view('agent.pickup', ['location' => $location, 'hasConfirmedAwb' => $hasConfirmedAwb, 'requests' => PickupRequest::where('user_id', $request->user()->id)->latest()->paginate(20)]);
     }
 
     public function pickup(Request $request, PickupRequestService $pickups)
     {
-        $data = $request->validate(['requested_date' => 'required|date_format:Y-m-d|after_or_equal:today|before_or_equal:+7 days', 'requested_time' => 'required|date_format:H:i', 'package_count' => 'required|integer|min:1|max:1000']);
+        $data = $request->validate(['requested_date' => 'required|date_format:Y-m-d', 'requested_time' => 'required|date_format:H:i', 'package_count' => 'required|integer|min:1|max:1000']);
         $pickup = $pickups->request($request->user(), $data);
 
         if ($pickup->status !== 'scheduled') {
