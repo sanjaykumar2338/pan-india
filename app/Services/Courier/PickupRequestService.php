@@ -39,7 +39,17 @@ class PickupRequestService
             Log::warning('Delhivery pickup adapter failed', ['request_id' => $request->id]);
             $result = ['status' => 'uncertain'];
         }
-        $request->update(['status' => $result['status'] === 'success' ? 'scheduled' : 'needs_reconciliation', 'external_id' => $result['external_id'] ?? null]);
+        $status = match ($result['status']) {
+            'success' => 'scheduled',
+            'failure' => 'failed',
+            default => 'needs_reconciliation',
+        };
+        $request->update([
+            'status' => $status,
+            'external_id' => $result['external_id'] ?? null,
+            'active_key' => $status === 'failed' ? null : $request->active_key,
+            'reconciliation_note' => $status === 'scheduled' ? null : ($result['error'] ?? 'Delhivery pickup outcome is uncertain. Verify it before resolving.'),
+        ]);
 
         return $request->fresh();
     }

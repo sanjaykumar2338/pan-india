@@ -116,17 +116,17 @@ class BookingService
             }
         }
         if ($result['status'] === 'failure') {
-            return $this->settle($shipment, 'failed', null);
+            return $this->settle($shipment, 'failed', null, $result['error'] ?? null);
         }
-        $shipment->update(['status' => 'needs_reconciliation', 'reconciliation_note' => 'Delhivery response was uncertain; verify order reference before resolving.'.(isset($result['awb']) ? ' Reported AWB: '.preg_replace('/[^A-Za-z0-9-]/', '', (string) $result['awb']) : '')]);
+        $shipment->update(['status' => 'needs_reconciliation', 'reconciliation_note' => ($result['error'] ?? 'Delhivery response was uncertain; verify order reference before resolving.').(isset($result['awb']) ? ' Reported AWB: '.preg_replace('/[^A-Za-z0-9-]/', '', (string) $result['awb']) : '')]);
         $shipment->events()->create(['status' => 'needs_reconciliation', 'occurred_at' => now()]);
 
         return $shipment->fresh();
     }
 
-    public function settle(Shipment $shipment, string $outcome, ?string $awb = null): Shipment
+    public function settle(Shipment $shipment, string $outcome, ?string $awb = null, ?string $reason = null): Shipment
     {
-        return DB::transaction(function () use ($shipment, $outcome, $awb) {
+        return DB::transaction(function () use ($shipment, $outcome, $awb, $reason) {
             $locked = Shipment::whereKey($shipment->id)->lockForUpdate()->firstOrFail();
             if (in_array($locked->status, ['booked', 'failed'], true)) {
                 return $locked;
@@ -146,7 +146,7 @@ class BookingService
             if ($outcome === 'booked') {
                 $this->wallets->apply($wallet, 'debit', $amount, 'booking:'.$locked->reference.':debit', 'Confirmed Delhivery booking');
             }
-            $locked->update(['status' => $outcome, 'tracking_number' => $outcome === 'booked' ? $awb : null, 'reconciliation_note' => null]);
+            $locked->update(['status' => $outcome, 'tracking_number' => $outcome === 'booked' ? $awb : null, 'reconciliation_note' => $outcome === 'failed' ? $reason : null]);
             $locked->events()->create(['status' => $outcome, 'occurred_at' => now()]);
 
             return $locked;

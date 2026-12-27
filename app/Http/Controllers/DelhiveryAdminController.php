@@ -107,7 +107,7 @@ class DelhiveryAdminController extends Controller
         if (! in_array($pickup->status, ['scheduled', 'needs_reconciliation'], true)) {
             throw ValidationException::withMessages(['pickup' => 'Pickup request cannot be resolved.']);
         }
-        $pickup->update(['status' => $data['status'], 'active_key' => null]);
+        $pickup->update(['status' => $data['status'], 'active_key' => null, 'reconciliation_note' => null]);
         AuditLog::create(['actor_id' => $request->user()->id, 'action' => 'pickup_request.reconciled', 'subject_type' => PickupRequest::class, 'subject_id' => $pickup->id, 'metadata' => ['status' => $data['status']]]);
 
         return back()->with('status', 'Pickup request resolved.');

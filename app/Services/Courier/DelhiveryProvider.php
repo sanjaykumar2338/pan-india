@@ -265,28 +265,32 @@ class DelhiveryProvider implements CourierProviderInterface
         } catch (\Throwable $e) {
             Log::warning('Delhivery manifest outcome uncertain', ['shipment_id' => $shipment->id, 'http_status' => 0]);
 
-            return ['status' => 'uncertain'];
+            return ['status' => 'uncertain', 'error' => 'Delhivery response could not be confirmed. Verify the order before resolving.'];
         }
         $packages = $r->json('packages');
         $package = is_array($packages) && count($packages) === 1 ? $packages[0] : null;
         $awb = is_array($package) ? $package['waybill'] ?? null : null;
+        $packageSucceeded = is_array($package) && is_string($package['status'] ?? null)
+            && strcasecmp(trim($package['status']), 'Success') === 0;
         if ($r->successful() && $r->json('success') === true
-            && is_array($package)
-            && strcasecmp(trim((string) ($package['status'] ?? '')), 'Success') === 0
+            && $packageSucceeded
             && ($package['refnum'] ?? null) === $shipment->reference
             && is_string($awb) && preg_match('/^[A-Za-z0-9-]{6,40}$/D', $awb)) {
             return ['status' => 'success', 'awb' => $awb];
         }
-        Log::warning('Delhivery manifest outcome uncertain', [
+        $rejection = DelhiveryRejection::fromResponse($r->json(), $r->status());
+        $outcome = $rejection && $rejection['definite'] && ! $awb ? 'failure' : 'uncertain';
+        Log::warning($outcome === 'failure' ? 'Delhivery manifest rejected' : 'Delhivery manifest outcome uncertain', [
             'shipment_id' => $shipment->id,
             'http_status' => $r->status(),
+            'reason_code' => $rejection['code'] ?? null,
             'response_success' => $r->json('success') === true,
-            'package_success' => is_array($package) && strcasecmp(trim((string) ($package['status'] ?? '')), 'Success') === 0,
+            'package_success' => $packageSucceeded,
             'reference_matches' => is_array($package) && ($package['refnum'] ?? null) === $shipment->reference,
             'awb_present' => is_string($awb) && $awb !== '',
         ]);
 
-        return ['status' => 'uncertain'];
+        return ['status' => $outcome, 'error' => $rejection['message'] ?? 'Delhivery did not confirm the shipment. Verify the order before resolving.'];
     }
 
     public function cancelShipment(CourierProvider $provider, Shipment $shipment): array
@@ -346,14 +350,18 @@ class DelhiveryProvider implements CourierProviderInterface
         } catch (\Throwable $e) {
             $this->logFailure('pickup', 0);
 
-            return ['status' => 'uncertain'];
+            return ['status' => 'uncertain', 'error' => 'Delhivery response could not be confirmed. Verify the pickup before resolving.'];
         }
         $id = $r->json('pickup_id');
-        if ($r->successful() && is_scalar($id) && (string) $id !== '') {
+        if ($r->successful() && $r->json('success') !== false && (is_string($id) || is_int($id)) && (string) $id !== '') {
             return ['status' => 'success', 'external_id' => (string) $id];
         }
-        $this->logFailure('pickup', $r->status());
+        $rejection = DelhiveryRejection::fromResponse($r->json(), $r->status());
+        $outcome = $rejection && $rejection['definite'] && ! $id ? 'failure' : 'uncertain';
+        Log::warning($outcome === 'failure' ? 'Delhivery pickup rejected' : 'Delhivery pickup outcome uncertain', [
+            'http_status' => $r->status(), 'reason_code' => $rejection['code'] ?? null, 'pickup_id_present' => (bool) $id,
+        ]);
 
-        return ['status' => 'uncertain'];
+        return ['status' => $outcome, 'error' => $rejection['message'] ?? 'Delhivery did not confirm the pickup. Verify it before resolving.'];
     }
 }

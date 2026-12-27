@@ -17,7 +17,9 @@ use App\Services\Courier\PickupRequestService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -43,9 +45,9 @@ class DelhiveryIntegrationTest extends TestCase
         return ['idempotency_key' => '11111111-1111-4111-8111-111111111111', 'sender_name' => 'Sender', 'sender_mobile' => '9876543210', 'recipient_name' => 'Receiver', 'recipient_mobile' => '9876543211', 'destination_address' => 'Receiver Road', 'destination_pincode' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'seller_gst_tin' => '24ABCDE1234F1Z5', 'hsn_code' => '6109', 'product_description' => 'Shirt', 'invoice_reference' => 'INV-1', 'package_value_rupees' => 500];
     }
 
-    private function fakeCourier(array $manifest): void
+    private function fakeCourier(array $manifest, int $manifestStatus = 200): void
     {
-        Http::fake(function (HttpRequest $r) use ($manifest) {
+        Http::fake(function (HttpRequest $r) use ($manifest, $manifestStatus) {
             if (str_contains($r->url(), '/pin-codes/')) {
                 $pin = $r->data()['filter_codes'];
 
@@ -63,7 +65,7 @@ class DelhiveryIntegrationTest extends TestCase
                     }
                 }
 
-                return Http::response($response);
+                return Http::response($response, $manifestStatus);
             }
             if (str_contains($r->url(), '/clientwarehouse/create/')) {
                 return Http::response(['success' => true]);
@@ -361,6 +363,77 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
         $this->assertSame(70000, app(WalletService::class)->available($agent->wallet->fresh()));
         $this->assertSame(100000, (int) $agent->wallet->fresh()->balance_paise);
+    }
+
+    public function test_explicit_manifest_rejection_is_safely_shown_and_releases_only_its_hold(): void
+    {
+        [$agent] = $this->setupCourier();
+        Log::spy();
+        $this->fakeCourier(['success' => false, 'rmk' => 'ClientWarehouse matching query does not exist. Customer phone 9876543211 token SECRET-123']);
+
+        $response = $this->actingAs($agent)->post(route('agent.book-parcel.store'), $this->data())
+            ->assertRedirect(route('agent.shipments'))->assertSessionHas('error');
+        $shipment = Shipment::firstOrFail();
+        $this->assertSame('failed', $shipment->status);
+        $this->assertNull($shipment->tracking_number);
+        $this->assertStringContainsString('pickup warehouse', $shipment->reconciliation_note);
+        $this->assertStringNotContainsString('9876543211', $shipment->reconciliation_note);
+        $response->assertSessionHas('error', fn ($error) => ! str_contains($error, 'SECRET-123'));
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::where('type', 'debit')->count());
+        $this->assertSame(1, WalletTransaction::where('type', 'release')->count());
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'Delhivery manifest rejected'
+            && $context['reason_code'] === 'warehouse' && ! str_contains(json_encode($context), 'SECRET-123'))->once();
+        $this->get(route('agent.shipments'))->assertSee('Delhivery rejected the pickup warehouse')->assertDontSee('SECRET-123');
+    }
+
+    public function test_manifest_timeout_stays_uncertain_and_retains_wallet_hold(): void
+    {
+        [$agent] = $this->setupCourier();
+        Http::fake(function (HttpRequest $request) {
+            if (str_contains($request->url(), '/pin-codes/')) {
+                return Http::response(['delivery_codes' => [['postal_code' => ['pin' => $request['filter_codes'], 'pre_paid' => 'Y']]]]);
+            }
+            if (str_contains($request->url(), '/invoice/charges/')) {
+                return Http::response(['total_amount' => '100.00']);
+            }
+            throw new ConnectionException('Simulated timeout');
+        });
+
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame('needs_reconciliation', $shipment->status);
+        $this->assertNull($shipment->tracking_number);
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::whereIn('type', ['debit', 'release'])->count());
+    }
+
+    public function test_unrecognized_http_400_does_not_prove_remote_failure(): void
+    {
+        [$agent] = $this->setupCourier();
+        $this->fakeCourier(['error' => 'Unrecognized response'], 400);
+
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+        $this->assertSame('needs_reconciliation', $shipment->status);
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::whereIn('type', ['debit', 'release'])->count());
+    }
+
+    public function test_pickup_rejection_and_timeout_have_distinct_safe_outcomes(): void
+    {
+        [$agent] = $this->setupCourier();
+        Http::fake(['*/fm/request/new/' => Http::response(['error' => 'Wrong/Inactive center for this warehouse. Phone 9876543211'], 400)]);
+        $first = app(PickupRequestService::class)->request($agent, ['requested_date' => now()->addDay()->toDateString(), 'requested_time' => '14:00', 'package_count' => 1]);
+        $this->assertSame('failed', $first->status);
+        $this->assertNull($first->active_key);
+        $this->assertStringContainsString('pickup warehouse', $first->reconciliation_note);
+        $this->assertStringNotContainsString('9876543211', $first->reconciliation_note);
+
+        Http::fake(fn () => throw new ConnectionException('Simulated timeout'));
+        $second = app(PickupRequestService::class)->request($agent, ['requested_date' => now()->addDays(2)->toDateString(), 'requested_time' => '14:00', 'package_count' => 1]);
+        $this->assertSame('needs_reconciliation', $second->status);
+        $this->assertNotNull($second->active_key);
+        $this->assertStringContainsString('could not be confirmed', $second->reconciliation_note);
+        $this->actingAs($agent)->get(route('agent.pickup-request'))->assertSee($first->reconciliation_note)->assertSee($second->reconciliation_note);
     }
 
     public function test_admin_confirmation_of_uncertain_booking_debits_once(): void
