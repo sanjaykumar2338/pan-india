@@ -7,11 +7,9 @@ use Carbon\Carbon;
 final class PublicTrackingTimeline
 {
     private const STAGES = [
-        'manifested' => 'Manifested',
-        'ready' => 'Ready to ship',
-        'pickup' => 'Pickup',
-        'transit' => 'In transit',
-        'out_for_delivery' => 'Out for delivery',
+        'booked' => 'Booked',
+        'pickup' => 'Picked Up',
+        'transit' => 'In Transit',
         'delivered' => 'Delivered',
     ];
 
@@ -44,39 +42,48 @@ final class PublicTrackingTimeline
             }
         }
 
+        $pickupDate = in_array($status, ['In Transit', 'Dispatched', 'Out for Delivery', 'Delivered', 'RTO', 'Returned'], true)
+            ? self::date($raw['PickUpDate'] ?? null) : null;
         $keys = array_keys(self::STAGES);
         $current = self::stageFor($status);
         $currentIndex = $current === null ? -1 : array_search($current, $keys, true);
         foreach (array_keys($observed) as $stage) {
             $currentIndex = max($currentIndex, array_search($stage, $keys, true));
         }
+        if ($pickupDate !== null) {
+            $currentIndex = max($currentIndex, array_search('pickup', $keys, true));
+        }
 
         $updated = self::date($raw['Status']['StatusDateTime'] ?? null);
+        $origin = self::city($raw['Origin'] ?? null);
+        $destination = self::city($raw['Destination'] ?? null);
+        $route = $origin && $destination ? $origin.' → '.$destination : null;
+        $eta = self::etaDate($raw['ExpectedDeliveryDate'] ?? $raw['Expected Delivery Date'] ?? null);
         $stages = [];
         foreach ($keys as $index => $key) {
             $scan = $observed[$key] ?? null;
-            $state = $index === $currentIndex ? 'current' : ($index > $currentIndex ? 'upcoming' : ($scan ? 'completed' : 'unconfirmed'));
+            $confirmed = $scan !== null || ($key === 'pickup' && $pickupDate !== null);
+            $state = $index === $currentIndex ? 'current' : ($index > $currentIndex ? 'upcoming' : ($confirmed ? 'completed' : 'unconfirmed'));
             $stages[] = [
                 'label' => self::STAGES[$key],
                 'state' => $state,
-                'time' => $scan['time'] ?? ($state === 'current' && $key === $current ? $updated : null),
-                'note' => $scan ? 'Recorded scan' : ($state === 'current' && $key === $current ? 'Current courier status; no matching scan' : ($state === 'unconfirmed' ? 'No scan reported' : 'Awaiting update')),
+                'time' => $scan['time'] ?? ($key === 'pickup' ? $pickupDate : null) ?? ($state === 'current' && $key === $current ? $updated : null),
+                'note' => $scan ? 'Recorded scan' : ($key === 'pickup' && $pickupDate !== null ? 'Courier pickup date' : ($state === 'current' && $key === $current ? 'Current courier status; no matching scan' : ($state === 'unconfirmed' ? 'No confirmed scan' : 'Awaiting update'))),
             ];
         }
 
-        return compact('status', 'updated', 'events', 'stages');
+        return compact('status', 'updated', 'events', 'stages', 'route', 'eta');
     }
 
     private static function stageFor(string $value): ?string
     {
         $value = strtolower(trim($value));
         return match (true) {
-            in_array($value, ['out for delivery', 'shipment out for delivery'], true) => 'out_for_delivery',
+            in_array($value, ['out for delivery', 'shipment out for delivery'], true) => 'transit',
             $value === 'delivered' => 'delivered',
-            in_array($value, ['ready to ship', 'ready for pickup'], true) => 'ready',
-            in_array($value, ['pickup scheduled', 'pick up scheduled', 'shipment picked up', 'picked up', 'pickup completed'], true) => 'pickup',
+            in_array($value, ['shipment picked up', 'picked up', 'pickup completed'], true) => 'pickup',
             in_array($value, ['in transit', 'dispatched'], true) => 'transit',
-            in_array($value, ['manifested', 'manifest uploaded', 'order manifested', 'shipment manifested'], true) => 'manifested',
+            in_array($value, ['manifested', 'manifest uploaded', 'order manifested', 'shipment manifested'], true) => 'booked',
             default => null,
         };
     }
@@ -84,13 +91,15 @@ final class PublicTrackingTimeline
     private static function scanLabel(string $scan, ?string $stage): string
     {
         return match ($stage) {
-            'manifested' => 'Manifested',
-            'ready' => 'Ready to ship',
-            'pickup' => str_contains(strtolower($scan), 'scheduled') ? 'Pickup scheduled' : 'Picked up',
-            'transit' => 'In Transit',
-            'out_for_delivery' => 'Out for Delivery',
+            'booked' => 'Manifested',
+            'pickup' => 'Picked up',
+            'transit' => in_array(strtolower(trim($scan)), ['out for delivery', 'shipment out for delivery'], true) ? 'Out for Delivery' : 'In Transit',
             'delivered' => 'Delivered',
-            default => 'Courier update',
+            default => match (strtolower(trim($scan))) {
+                'ready to ship' => 'Ready to ship',
+                'pickup scheduled', 'pick up scheduled' => 'Pickup scheduled',
+                default => 'Courier update',
+            },
         };
     }
 
@@ -111,6 +120,18 @@ final class PublicTrackingTimeline
         }
     }
 
+    private static function etaDate(mixed $value): ?string
+    {
+        if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
+            try {
+                return Carbon::createFromFormat('!Y-m-d', $value)->format('d M Y');
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+        return self::date($value);
+    }
+
     private static function location(mixed $value): ?string
     {
         if (! is_string($value) || strlen($value) > 100 || preg_match('/\d|@|\b(?:road|street|house|flat|apartment|floor|plot|near)\b/i', $value)) {
@@ -125,5 +146,17 @@ final class PublicTrackingTimeline
             return trim($parts[1]);
         }
         return null;
+    }
+
+    private static function city(mixed $value): ?string
+    {
+        $facility = self::location($value);
+        if ($facility !== null) {
+            return $facility;
+        }
+        if (! is_string($value) || strlen($value) > 50 || preg_match('/\d|@|\b(?:road|street|house|flat|apartment|floor|plot|near)\b/i', $value)) {
+            return null;
+        }
+        return preg_match('/^[A-Za-z][A-Za-z .-]{1,39}$/D', $value) ? trim($value) : null;
     }
 }

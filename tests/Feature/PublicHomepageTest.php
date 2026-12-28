@@ -95,6 +95,12 @@ class PublicHomepageTest extends TestCase
         $this->post('/track', ['awb' => 'UNKNOWN123'])->assertStatus(429);
     }
 
+    public function test_direct_get_track_renders_the_homepage_without_a_lookup(): void
+    {
+        $this->mock(DelhiveryProvider::class)->shouldNotReceive('track');
+        $this->get('/track')->assertOk()->assertSee('Track Shipment')->assertSee('Fast, Reliable')->assertDontSee('tracking-panel-title');
+    }
+
     public function test_tracking_exposes_only_safe_status_and_dates(): void
     {
         $user = User::factory()->create();
@@ -103,7 +109,8 @@ class PublicHomepageTest extends TestCase
         $courier = $this->mock(DelhiveryProvider::class);
         $courier->shouldNotReceive('trackPublic');
         $courier->shouldReceive('track')->once()->andReturn(['status' => 'Delivered', 'remarks' => 'Private phone', 'raw' => ['Shipment' => ['Consignee' => 'Private Customer', 'Status' => ['StatusDateTime' => '2026-12-19 12:00:00'], 'Scans' => [['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-18 12:00:00', 'Instructions' => 'Private address']]]]]]);
-        $this->post('/track', ['awb' => '123456789'])->assertOk()->assertSee('Delivered')->assertSee('In Transit')->assertSee('19 Dec 2026')->assertDontSee('Private');
+        $this->post('/track', ['awb' => '123456789'])->assertOk()->assertSee('Delivered')->assertSee('In Transit')->assertSee('19 Dec 2026')->assertSee('Unconfirmed')
+            ->assertDontSee('Expected delivery')->assertDontSee('Route</span>', false)->assertDontSee('Private');
     }
 
     public function test_unmatched_awb_uses_production_tracking_and_only_shows_safe_fields(): void
@@ -112,14 +119,17 @@ class PublicHomepageTest extends TestCase
         Http::fake(fn (HttpRequest $request) => Http::response(['ShipmentData' => [['Shipment' => [
             'AWB' => '78640610000011', 'Consignee' => ['Name' => 'Private Customer', 'MobileNo' => '9876543211'],
             'Status' => ['Status' => 'In Transit', 'StatusDateTime' => '2026-12-27T12:00:00', 'Instructions' => 'Private instructions'],
+            'Origin' => 'Ahmedabad', 'Destination' => 'Surat', 'ExpectedDeliveryDate' => '2026-12-30', 'PickUpDate' => '2026-12-27T10:00:00',
             'Charge' => 'PRIVATE-CHARGE', 'Account' => 'PRIVATE-ACCOUNT',
             'Scans' => [['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-26T14:54:00', 'ScannedLocation' => 'Pune_Sudhwadi_GW (Maharashtra)', 'Instructions' => 'Private address']]],
         ]]]]));
 
         $response = $this->post('/track', ['awb' => '78640610000011'])->assertOk()
             ->assertSee('In Transit')->assertSee('Manifested')->assertSee('27 Dec 2026')
-            ->assertSee('Ready to ship')->assertSee('No scan reported')->assertSee('Out for delivery')
-            ->assertSee('Scan updates')->assertSee('Pune, Maharashtra')->assertSee('tracking-step--current')->assertSee('tracking-step--upcoming')
+            ->assertSee('Picked Up')->assertSee('Delivered')
+            ->assertSee('Ahmedabad → Surat')->assertSee('30 Dec 2026')->assertSee('Courier pickup date')
+            ->assertSee('Live shipment updates')->assertSee('Pune, Maharashtra')->assertSee('tracking-progress-step--current')->assertSee('tracking-progress-step--upcoming')
+            ->assertSee('Need help with this parcel?')
             ->assertSee('Current courier status; no matching scan')
             ->assertDontSee('Private')->assertDontSee('PRIVATE-CHARGE')->assertDontSee('PRIVATE-ACCOUNT')
             ->assertDontSee('9876543211')->assertDontSee('secret-test-token');

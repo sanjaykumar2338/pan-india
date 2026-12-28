@@ -20,8 +20,8 @@ class PublicTrackingTimelineTest extends TestCase
             ]],
         ]);
 
-        $this->assertSame(['completed', 'unconfirmed', 'unconfirmed', 'current', 'upcoming', 'upcoming'], array_column($result['stages'], 'state'));
-        $this->assertSame('No scan reported', $result['stages'][1]['note']);
+        $this->assertSame(['completed', 'unconfirmed', 'current', 'upcoming'], array_column($result['stages'], 'state'));
+        $this->assertSame('No confirmed scan', $result['stages'][1]['note']);
         $this->assertNull($result['stages'][1]['time']);
         $this->assertSame('Pune, Maharashtra', $result['events'][0]['location']);
         $this->assertNull($result['events'][1]['location']);
@@ -30,17 +30,34 @@ class PublicTrackingTimelineTest extends TestCase
         $this->assertStringNotContainsString('Private', json_encode($result));
     }
 
-    public function test_explicit_ready_and_pickup_scans_are_marked_complete(): void
+    public function test_pickup_schedule_alone_does_not_confirm_handover(): void
     {
         $scans = [];
-        foreach (['Manifested', 'Ready to ship', 'Pickup scheduled', 'Shipment picked up', 'Out for Delivery', 'Delivered'] as $label) {
+        foreach (['Manifested', 'Ready to ship', 'Pickup scheduled', 'Out for Delivery'] as $label) {
             $scans[] = ['ScanDetail' => ['Scan' => $label, 'ScanDateTime' => '2026-12-28T12:49:00']];
         }
-        $result = PublicTrackingTimeline::fromTracking(['status' => 'Delivered', 'raw' => ['Scans' => $scans]]);
+        $result = PublicTrackingTimeline::fromTracking(['status' => 'Out for Delivery', 'raw' => ['Scans' => $scans]]);
 
-        $this->assertSame(['completed', 'completed', 'completed', 'unconfirmed', 'completed', 'current'], array_column($result['stages'], 'state'));
+        $this->assertSame(['completed', 'unconfirmed', 'current', 'upcoming'], array_column($result['stages'], 'state'));
         $this->assertSame('Pickup scheduled', $result['events'][2]['status']);
-        $this->assertSame('Picked up', $result['events'][3]['status']);
+        $this->assertSame('Out for Delivery', $result['events'][3]['status']);
+    }
+
+    public function test_confirmed_pickup_date_route_and_eta_are_mapped_without_private_fields(): void
+    {
+        $result = PublicTrackingTimeline::fromTracking(['status' => 'In Transit', 'raw' => [
+            'Origin' => 'Pune_Sudhwadi_GW (Maharashtra)', 'Destination' => 'Mumbai Hub', 'ExpectedDeliveryDate' => '2026-12-30',
+            'PickUpDate' => '2026-12-28T12:49:00', 'Consignee' => 'Private Person', 'Charge' => 'SECRET',
+            'Scans' => [['ScanDetail' => ['Scan' => 'Manifested']]],
+        ]]);
+
+        $this->assertSame('Pune, Maharashtra → Mumbai', $result['route']);
+        $this->assertSame('30 Dec 2026', $result['eta']);
+        $this->assertSame('completed', $result['stages'][1]['state']);
+        $this->assertSame('Courier pickup date', $result['stages'][1]['note']);
+        $this->assertSame('28 Dec 2026, 12:49', $result['stages'][1]['time']);
+        $this->assertStringNotContainsString('Private', json_encode($result));
+        $this->assertStringNotContainsString('SECRET', json_encode($result));
     }
 
     public function test_status_without_matching_scan_is_labeled_as_courier_status(): void
@@ -50,10 +67,10 @@ class PublicTrackingTimelineTest extends TestCase
             'Scans' => [['ScanDetail' => ['Scan' => 'Not manifested']]],
         ]]);
 
-        $this->assertSame('current', $result['stages'][4]['state']);
+        $this->assertSame('current', $result['stages'][2]['state']);
         $this->assertSame('unconfirmed', $result['stages'][0]['state']);
-        $this->assertSame('Current courier status; no matching scan', $result['stages'][4]['note']);
-        $this->assertSame('28 Dec 2026, 14:00', $result['stages'][4]['time']);
+        $this->assertSame('Current courier status; no matching scan', $result['stages'][2]['note']);
+        $this->assertSame('28 Dec 2026, 14:00', $result['stages'][2]['time']);
         $this->assertSame('Courier update', $result['events'][0]['status']);
     }
 }
