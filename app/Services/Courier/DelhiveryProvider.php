@@ -76,6 +76,49 @@ class DelhiveryProvider implements CourierProviderInterface
         return ['status' => (string) ($status['Status'] ?? ''), 'status_code' => (string) ($shipment['Shipment']['NSLCode'] ?? $shipment['NSLCode'] ?? $status['StatusCode'] ?? ''), 'remarks' => (string) ($status['Instructions'] ?? ''), 'raw' => $shipment];
     }
 
+    /** Read-only public lookup. Never return a shipment for a different AWB. */
+    public function trackPublic(CourierProvider $provider, string $awb): array
+    {
+        try {
+            $response = $this->client($provider)->get($this->url($provider, '/api/v1/packages/json/'), ['waybill' => $awb]);
+        } catch (\Throwable) {
+            return ['outcome' => 'unavailable'];
+        }
+        if ($response->status() === 429) {
+            return ['outcome' => 'rate_limited'];
+        }
+        if ($response->status() === 404) {
+            return ['outcome' => 'unknown'];
+        }
+        $error = $response->json('Error') ?? $response->json('error');
+        if (is_string($error) && str_contains(strtolower($error), 'data does not exists for provided waybill')) {
+            return ['outcome' => 'unknown'];
+        }
+        if (! $response->successful()) {
+            return ['outcome' => 'unavailable'];
+        }
+        $rows = $response->json('ShipmentData');
+        if (is_array($rows) && $rows === []) {
+            return ['outcome' => 'unknown'];
+        }
+        if (! is_array($rows) || count($rows) !== 1 || ! is_array($rows[0])) {
+            return ['outcome' => 'unavailable'];
+        }
+        $shipment = $rows[0]['Shipment'] ?? null;
+        if (! is_array($shipment)) {
+            return ['outcome' => 'unavailable'];
+        }
+        $returnedAwb = $shipment['AWB'] ?? $shipment['Waybill'] ?? null;
+        if ((string) $returnedAwb !== $awb) {
+            return ['outcome' => 'unavailable'];
+        }
+
+        return ['outcome' => 'found', 'tracking' => [
+            'status' => (string) ($shipment['Status']['Status'] ?? ''),
+            'raw' => $shipment,
+        ]];
+    }
+
     public function requestNdrReattempt(CourierProvider $provider, string $awb, string $statusCode): array
     {
         if (! $this->supportsLiveBooking()) {

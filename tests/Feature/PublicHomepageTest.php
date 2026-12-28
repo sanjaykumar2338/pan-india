@@ -9,6 +9,8 @@ use App\Models\SystemSetting;
 use App\Models\User;
 use App\Services\Courier\DelhiveryProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PublicHomepageTest extends TestCase
@@ -98,8 +100,60 @@ class PublicHomepageTest extends TestCase
         $user = User::factory()->create();
         $provider = CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'api_token' => 'fake']);
         Shipment::create(['user_id' => $user->id, 'courier_provider_id' => $provider->id, 'reference' => 'PUBLIC-1', 'direction' => 'outward', 'tracking_number' => '123456789', 'recipient_name' => 'Private Customer']);
-        $this->mock(DelhiveryProvider::class)->shouldReceive('track')->once()->andReturn(['status' => 'Delivered', 'remarks' => 'Private phone', 'raw' => ['Shipment' => ['Consignee' => 'Private Customer', 'Status' => ['StatusDateTime' => '2026-12-19 12:00:00'], 'Scans' => [['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-18 12:00:00', 'Instructions' => 'Private address']]]]]]);
+        $courier = $this->mock(DelhiveryProvider::class);
+        $courier->shouldNotReceive('trackPublic');
+        $courier->shouldReceive('track')->once()->andReturn(['status' => 'Delivered', 'remarks' => 'Private phone', 'raw' => ['Shipment' => ['Consignee' => 'Private Customer', 'Status' => ['StatusDateTime' => '2026-12-19 12:00:00'], 'Scans' => [['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-18 12:00:00', 'Instructions' => 'Private address']]]]]]);
         $this->post('/track', ['awb' => '123456789'])->assertOk()->assertSee('Delivered')->assertSee('In Transit')->assertSee('19 Dec 2026')->assertDontSee('Private');
+    }
+
+    public function test_unmatched_awb_uses_production_tracking_and_only_shows_safe_fields(): void
+    {
+        CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'environment' => 'production', 'enabled' => false, 'api_token' => 'secret-test-token']);
+        Http::fake(fn (HttpRequest $request) => Http::response(['ShipmentData' => [['Shipment' => [
+            'AWB' => '78640610000011', 'Consignee' => ['Name' => 'Private Customer', 'MobileNo' => '9876543211'],
+            'Status' => ['Status' => 'In Transit', 'StatusDateTime' => '2026-12-27T12:00:00', 'Instructions' => 'Private instructions'],
+            'Scans' => [['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-26T14:54:00', 'ScannedLocation' => 'Private location', 'Instructions' => 'Private address']]],
+        ]]]]));
+
+        $response = $this->post('/track', ['awb' => '78640610000011'])->assertOk()
+            ->assertSee('In Transit')->assertSee('Manifested')->assertSee('27 Dec 2026')
+            ->assertDontSee('Private')->assertDontSee('9876543211')->assertDontSee('secret-test-token');
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertSame(0, Shipment::count());
+        Http::assertSent(fn (HttpRequest $request) => $request->method() === 'GET'
+            && str_starts_with($request->url(), 'https://track.delhivery.com/api/v1/packages/json/?')
+            && $request['waybill'] === '78640610000011'
+            && $request->hasHeader('Authorization', 'Token secret-test-token'));
+        Http::assertSentCount(1);
+    }
+
+    public function test_unmatched_awb_handles_unknown_failure_and_provider_rate_limit(): void
+    {
+        CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'environment' => 'production', 'enabled' => true, 'api_token' => 'secret-test-token']);
+        Http::fake(['https://track.delhivery.com/api/v1/packages/json/*' => Http::sequence()
+            ->push(['ShipmentData' => []])
+            ->push(['error' => 'Data does not exists for provided Waybill(s)'], 400)
+            ->push(['error' => 'secret provider error'], 500)
+            ->push(['error' => 'secret rate response'], 429)
+            ->push(['ShipmentData' => [['Shipment' => ['AWB' => '99999999999999', 'Status' => ['Status' => 'Delivered']]]]])]);
+
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('Shipment not found');
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('Shipment not found');
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('temporarily unavailable')->assertDontSee('secret');
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('Tracking is busy')->assertDontSee('secret');
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('temporarily unavailable')->assertDontSee('Delivered');
+        Http::assertSentCount(5);
+        $this->assertSame(0, Shipment::count());
+    }
+
+    public function test_unmatched_awb_never_uses_a_sandbox_account(): void
+    {
+        CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'environment' => 'sandbox', 'enabled' => true, 'api_token' => 'sandbox-token']);
+        Http::fake();
+
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()->assertSee('temporarily unavailable');
+        $this->post('/track', ['awb' => 'UNKNOWN123'])->assertOk()->assertSee('Shipment not found');
+        Http::assertNothingSent();
     }
 
     public function test_inactive_staff_cannot_authenticate(): void

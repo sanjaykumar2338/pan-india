@@ -55,9 +55,37 @@ class PublicController extends Controller
         $provider = $shipment ? CourierProvider::whereKey($shipment->courier_provider_id)->where('code', 'delhivery')->whereNotNull('api_token')->first() : null;
         $result = null;
         $error = 'Shipment not found. Check your ZUPOMNI tracking number.';
+        $tracking = null;
         if ($provider) {
             try {
                 $tracking = $courier->track($provider, $data['awb']);
+                $error = null;
+            } catch (\Throwable) {
+                $error = 'Tracking is temporarily unavailable. Please try again later.';
+            }
+        } elseif (! $shipment && preg_match('/^[0-9]{10,20}$/D', $data['awb'])) {
+            $production = CourierProvider::where('code', 'delhivery')->where('environment', 'production')
+                ->whereNotNull('api_token')->first();
+            if ($production && filled($production->api_token)) {
+                try {
+                    $lookup = $courier->trackPublic($production, $data['awb']);
+                } catch (\Throwable) {
+                    $lookup = ['outcome' => 'unavailable'];
+                }
+                if ($lookup['outcome'] === 'found') {
+                    $tracking = $lookup['tracking'];
+                    $error = null;
+                } elseif ($lookup['outcome'] === 'rate_limited') {
+                    $error = 'Tracking is busy. Please try again later.';
+                } elseif ($lookup['outcome'] === 'unavailable') {
+                    $error = 'Tracking is temporarily unavailable. Please try again later.';
+                }
+            } else {
+                $error = 'Tracking is temporarily unavailable. Please try again later.';
+            }
+        }
+        if ($tracking !== null) {
+            try {
                 $raw = $tracking['raw']['Shipment'] ?? $tracking['raw'];
                 // Never expose free-text instructions, locations, addresses or provider payloads.
                 $allowed = ['Manifested', 'In Transit', 'Pending', 'Dispatched', 'Out for Delivery', 'Delivered', 'RTO', 'Returned', 'Cancelled', 'Not Picked'];
@@ -73,13 +101,13 @@ class PublicController extends Controller
                     }
                 };
                 $events = [];
-                foreach (array_slice($raw['Scans'] ?? [], -50) as $scan) {
-                    $detail = $scan['ScanDetail'] ?? [];
+                foreach (array_slice(is_array($raw['Scans'] ?? null) ? $raw['Scans'] : [], -50) as $scan) {
+                    $detail = is_array($scan) && is_array($scan['ScanDetail'] ?? null) ? $scan['ScanDetail'] : [];
                     $events[] = ['status' => $safe($detail['Scan'] ?? ''), 'time' => $date($detail['ScanDateTime'] ?? null)];
                 }
                 $result = ['status' => $safe($tracking['status']), 'updated' => $date($raw['Status']['StatusDateTime'] ?? null), 'events' => $events];
-                $error = null;
             } catch (\Throwable) {
+                $result = null;
                 $error = 'Tracking is temporarily unavailable. Please try again later.';
             }
         }
