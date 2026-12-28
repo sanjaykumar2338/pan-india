@@ -238,6 +238,7 @@ class DelhiveryIntegrationTest extends TestCase
     {
         [$agent, $provider, $location] = $this->setupCourier();
         $provider->update(['environment' => 'production']);
+        $location->update(['external_id' => 'Om sai mobile-ZUP-3']);
         $this->fakeCourier(['success' => true, 'packages' => [['waybill' => 'AWB-PRODUCTION']]]);
 
         $shipment = app(BookingService::class)->book($agent, $this->data());
@@ -249,8 +250,33 @@ class DelhiveryIntegrationTest extends TestCase
 
             $body = json_decode($request['data'], true);
             return $body['shipments'][0]['order'] === $shipment->reference
-                && $body['pickup_location']['name'] === $location->external_id;
+                && $body['pickup_location']['name'] === 'Om sai mobile-ZUP-3'
+                && $body['shipments'][0]['payment_mode'] === 'Prepaid'
+                && $body['shipments'][0]['seller_inv'] === 'INV-1'
+                && ! array_key_exists('invoice_reference', $body['shipments'][0])
+                && $body['shipments'][0]['weight'] === 500
+                && $body['shipments'][0]['shipping_mode'] === 'Surface'
+                && $request->hasHeader('Content-Type', 'application/x-www-form-urlencoded')
+                && $request['format'] === 'json';
         });
+    }
+
+    public function test_payment_mode_rejection_records_only_a_fixed_safe_reason(): void
+    {
+        [$agent] = $this->setupCourier();
+        Log::spy();
+        $this->fakeCourier(['success' => false, 'rmk' => 'Invalid payment mode. Phone 9876543211 token SECRET-123']);
+
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+
+        $this->assertSame('failed', $shipment->status);
+        $this->assertSame('Delhivery rejected the payment mode.', $shipment->reconciliation_note);
+        $this->assertSame(0, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::where('type', 'debit')->count());
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'Delhivery manifest rejected'
+            && $context['reason_code'] === 'payment_mode'
+            && ! str_contains(json_encode($context), 'SECRET-123')
+            && ! str_contains(json_encode($context), '9876543211'))->once();
     }
 
     public function test_unconfirmed_manifest_package_never_books_or_debits_the_wallet(): void
@@ -290,7 +316,8 @@ class DelhiveryIntegrationTest extends TestCase
 
     public function test_pickup_time_is_validated_in_india_time_before_any_courier_call(): void
     {
-        [$agent] = $this->setupCourier();
+        [$agent, , $location] = $this->setupCourier();
+        $location->update(['external_id' => 'Om sai mobile-ZUP-3']);
         $this->travelTo(CarbonImmutable::parse('2026-12-26 14:57:10', 'Asia/Kolkata'));
         config()->set('app.timezone', 'UTC');
         $this->fakeCourier(['success' => false]);
@@ -312,7 +339,8 @@ class DelhiveryIntegrationTest extends TestCase
         ])->assertSessionHasNoErrors()->assertSessionHas('status');
         $this->assertDatabaseHas('pickup_requests', ['requested_date' => '2026-12-26', 'requested_time' => '16:00', 'status' => 'scheduled']);
         Http::assertSent(fn (HttpRequest $request) => str_contains($request->url(), '/fm/request/new/')
-            && $request['pickup_date'] === '2026-12-26' && $request['pickup_time'] === '16:00:00');
+            && $request['pickup_date'] === '2026-12-26' && $request['pickup_time'] === '16:00:00'
+            && $request['pickup_location'] === 'Om sai mobile-ZUP-3');
         $this->travelBack();
     }
 

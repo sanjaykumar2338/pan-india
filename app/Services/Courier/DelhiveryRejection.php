@@ -43,11 +43,11 @@ final class DelhiveryRejection
                 => self::reason('package_count', 'Delhivery rejected the expected package count.', true),
             (bool) preg_match('/(?:invalid|missing|required|rejected|unserviceable).{0,40}(?:pin.?code|postal|\bpin\b)|(?:pin.?code|postal|\bpin\b).{0,40}(?:invalid|missing|required|rejected|not serviceable)/i', $text)
                 => self::reason('pincode', 'Delhivery rejected the destination pincode.', true),
-            (bool) preg_match('/(?:invalid|missing|required|rejected).{0,40}(?:phone|mobile)|(?:phone|mobile).{0,40}(?:invalid|missing|required|rejected)/i', $text)
+            (bool) preg_match('/(?:invalid|missing|required|rejected)[^.!?]{0,40}(?:phone|mobile)|(?:phone|mobile)[^.!?]{0,40}(?:invalid|missing|required|rejected)/i', $text)
                 => self::reason('phone', 'Delhivery rejected the consignee phone number.', true),
             (bool) preg_match('/(?:invalid|missing|required|rejected).{0,40}(?:address|\badd\b)|(?:address|\badd\b).{0,40}(?:invalid|missing|required|rejected)/i', $text)
                 => self::reason('address', 'Delhivery rejected the consignee address.', true),
-            (bool) preg_match('/payment.mode.{0,40}(?:invalid|missing|required|rejected)/i', $text)
+            (bool) preg_match('/(?:payment.mode.{0,40}(?:invalid|missing|required|rejected)|(?:invalid|missing|required|rejected).{0,40}payment.mode)/i', $text)
                 => self::reason('payment_mode', 'Delhivery rejected the payment mode.', true),
             (bool) preg_match('/format.key|format.*missing/i', $text)
                 => self::reason('format', 'Delhivery rejected the shipment request format.', true),
