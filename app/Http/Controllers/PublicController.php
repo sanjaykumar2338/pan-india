@@ -6,8 +6,8 @@ use App\Models\CourierProvider;
 use App\Models\Shipment;
 use App\Models\SystemSetting;
 use App\Services\Courier\DelhiveryProvider;
+use App\Services\Courier\PublicTrackingTimeline;
 use App\Support\PolicyHtml;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 
 class PublicController extends Controller
@@ -86,26 +86,7 @@ class PublicController extends Controller
         }
         if ($tracking !== null) {
             try {
-                $raw = $tracking['raw']['Shipment'] ?? $tracking['raw'];
-                // Never expose free-text instructions, locations, addresses or provider payloads.
-                $allowed = ['Manifested', 'In Transit', 'Pending', 'Dispatched', 'Out for Delivery', 'Delivered', 'RTO', 'Returned', 'Cancelled', 'Not Picked'];
-                $safe = fn ($status) => in_array($status, $allowed, true) ? $status : 'Processing';
-                $date = function ($value) {
-                    if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $value)) {
-                        return null;
-                    }
-                    try {
-                        return Carbon::parse($value)->format('d M Y, H:i');
-                    } catch (\Throwable) {
-                        return null;
-                    }
-                };
-                $events = [];
-                foreach (array_slice(is_array($raw['Scans'] ?? null) ? $raw['Scans'] : [], -50) as $scan) {
-                    $detail = is_array($scan) && is_array($scan['ScanDetail'] ?? null) ? $scan['ScanDetail'] : [];
-                    $events[] = ['status' => $safe($detail['Scan'] ?? ''), 'time' => $date($detail['ScanDateTime'] ?? null)];
-                }
-                $result = ['status' => $safe($tracking['status']), 'updated' => $date($raw['Status']['StatusDateTime'] ?? null), 'events' => $events];
+                $result = PublicTrackingTimeline::fromTracking($tracking);
             } catch (\Throwable) {
                 $result = null;
                 $error = 'Tracking is temporarily unavailable. Please try again later.';

@@ -112,12 +112,17 @@ class PublicHomepageTest extends TestCase
         Http::fake(fn (HttpRequest $request) => Http::response(['ShipmentData' => [['Shipment' => [
             'AWB' => '78640610000011', 'Consignee' => ['Name' => 'Private Customer', 'MobileNo' => '9876543211'],
             'Status' => ['Status' => 'In Transit', 'StatusDateTime' => '2026-12-27T12:00:00', 'Instructions' => 'Private instructions'],
-            'Scans' => [['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-26T14:54:00', 'ScannedLocation' => 'Private location', 'Instructions' => 'Private address']]],
+            'Charge' => 'PRIVATE-CHARGE', 'Account' => 'PRIVATE-ACCOUNT',
+            'Scans' => [['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-26T14:54:00', 'ScannedLocation' => 'Pune_Sudhwadi_GW (Maharashtra)', 'Instructions' => 'Private address']]],
         ]]]]));
 
         $response = $this->post('/track', ['awb' => '78640610000011'])->assertOk()
             ->assertSee('In Transit')->assertSee('Manifested')->assertSee('27 Dec 2026')
-            ->assertDontSee('Private')->assertDontSee('9876543211')->assertDontSee('secret-test-token');
+            ->assertSee('Ready to ship')->assertSee('No scan reported')->assertSee('Out for delivery')
+            ->assertSee('Scan updates')->assertSee('Pune, Maharashtra')->assertSee('tracking-step--current')->assertSee('tracking-step--upcoming')
+            ->assertSee('Current courier status; no matching scan')
+            ->assertDontSee('Private')->assertDontSee('PRIVATE-CHARGE')->assertDontSee('PRIVATE-ACCOUNT')
+            ->assertDontSee('9876543211')->assertDontSee('secret-test-token');
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertSame(0, Shipment::count());
         Http::assertSent(fn (HttpRequest $request) => $request->method() === 'GET'
