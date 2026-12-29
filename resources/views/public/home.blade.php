@@ -14,6 +14,7 @@
     <div class="tracking-summary">
         <div class="tracking-summary-awb"><span>AWB</span><strong>{{ $awb }}</strong></div>
         <div class="tracking-summary-facts">
+            @if($result['location'])<p><span>Latest scan location</span><strong>{{ $result['location'] }}</strong></p>@endif
             @if($result['route'])<p><span>Route</span><strong>{{ $result['route'] }}</strong></p>@endif
             @if($result['eta'])<p><span>Expected delivery</span><strong>{{ $result['eta'] }}</strong></p>@endif
             @if($result['updated'])<p><span>Latest update</span><strong>{{ $result['updated'] }}</strong></p>@endif

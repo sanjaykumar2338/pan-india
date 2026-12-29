@@ -323,10 +323,21 @@ class DelhiveryProvider implements CourierProviderInterface
         }
         $rejection = DelhiveryRejection::fromResponse($r->json(), $r->status());
         $outcome = $rejection && $rejection['definite'] && ! $awb ? 'failure' : 'uncertain';
+        $decoded = $r->json();
+        $responseShape = match (true) {
+            trim($r->body()) === '' => 'empty',
+            ! is_array($decoded) => 'invalid_or_scalar_json',
+            str_starts_with(ltrim($r->body()), '{') => 'json_object',
+            default => 'json_list',
+        };
+        $successType = is_array($decoded) && array_key_exists('success', $decoded) ? get_debug_type($decoded['success']) : 'missing';
         Log::warning($outcome === 'failure' ? 'Delhivery manifest rejected' : 'Delhivery manifest outcome uncertain', [
             'shipment_id' => $shipment->id,
             'http_status' => $r->status(),
             'reason_code' => $rejection['code'] ?? null,
+            'response_shape' => $responseShape,
+            'success_type' => $successType,
+            'packages_present' => is_array($decoded) && array_key_exists('packages', $decoded),
             'response_success' => $r->json('success') === true,
             'package_success' => $packageSucceeded,
             'reference_matches' => is_array($package) && ($package['refnum'] ?? null) === $shipment->reference,

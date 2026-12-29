@@ -73,4 +73,36 @@ class PublicTrackingTimelineTest extends TestCase
         $this->assertSame('28 Dec 2026, 14:00', $result['stages'][2]['time']);
         $this->assertSame('Courier update', $result['events'][0]['status']);
     }
+
+    public function test_latest_scan_location_uses_timestamp_even_when_scans_are_out_of_order(): void
+    {
+        $result = PublicTrackingTimeline::fromTracking(['status' => 'In Transit', 'raw' => [
+            'Origin' => 'Delhi Hub',
+            'Scans' => [
+                ['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-29T15:00:00', 'ScannedLocation' => 'Mumbai_Mankoli_C (Maharashtra)']],
+                ['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-27T09:00:00', 'ScannedLocation' => 'Pune Hub']],
+                ['ScanDetail' => ['Scan' => 'Picked Up', 'ScanDateTime' => '2026-12-28T10:00:00', 'ScannedLocation' => 'Surat Hub']],
+            ],
+        ]]);
+
+        $this->assertSame('Mumbai, Maharashtra', $result['location']);
+        $this->assertSame(['Pune', 'Surat', 'Mumbai, Maharashtra'], array_column($result['events'], 'location'));
+        $this->assertSame('29 Dec 2026, 15:00', $result['stages'][2]['time']);
+    }
+
+    public function test_missing_latest_scan_location_is_not_filled_from_earlier_scan_or_origin(): void
+    {
+        $result = PublicTrackingTimeline::fromTracking(['status' => 'In Transit', 'raw' => [
+            'Origin' => 'Delhi Hub',
+            'Destination' => 'Mumbai Hub',
+            'Scans' => [
+                ['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-29T15:00:00']],
+                ['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-27T09:00:00', 'ScannedLocation' => 'Pune Hub']],
+            ],
+        ]]);
+
+        $this->assertNull($result['location']);
+        $this->assertSame(['Pune', null], array_column($result['events'], 'location'));
+        $this->assertSame('Delhi → Mumbai', $result['route']);
+    }
 }

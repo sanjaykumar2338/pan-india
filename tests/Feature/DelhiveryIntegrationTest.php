@@ -46,7 +46,7 @@ class DelhiveryIntegrationTest extends TestCase
         return ['idempotency_key' => '11111111-1111-4111-8111-111111111111', 'sender_name' => 'Sender', 'sender_mobile' => '9876543210', 'recipient_name' => 'Receiver', 'recipient_mobile' => '9876543211', 'destination_address' => 'Receiver Road', 'destination_pincode' => '110001', 'weight_grams' => 500, 'length_cm' => 10, 'width_cm' => 10, 'height_cm' => 10, 'seller_gst_tin' => '24ABCDE1234F1Z5', 'hsn_code' => '6109', 'product_description' => 'Shirt', 'invoice_reference' => 'INV-1', 'package_value_rupees' => 500];
     }
 
-    private function fakeCourier(array $manifest, int $manifestStatus = 200): void
+    private function fakeCourier(array|string $manifest, int $manifestStatus = 200): void
     {
         Http::fake(function (HttpRequest $r) use ($manifest, $manifestStatus) {
             if (str_contains($r->url(), '/pin-codes/')) {
@@ -59,7 +59,7 @@ class DelhiveryIntegrationTest extends TestCase
             }
             if (str_contains($r->url(), '/cmu/create.json')) {
                 $response = $manifest;
-                if (($response['success'] ?? false) === true) {
+                if (is_array($response) && ($response['success'] ?? false) === true) {
                     $order = json_decode($r['data'], true)['shipments'][0]['order'] ?? null;
                     foreach ($response['packages'] ?? [] as $index => $package) {
                         $response['packages'][$index] = array_replace(['status' => 'Success', 'refnum' => $order], $package);
@@ -298,6 +298,48 @@ class DelhiveryIntegrationTest extends TestCase
         $this->assertSame(45000, (int) $agent->wallet->fresh()->security_hold_paise);
         $this->assertSame(0, WalletTransaction::whereIn('type', ['debit', 'release'])->count());
         $this->get(route('agent.dashboard'))->assertOk()->assertViewHas('stats', fn ($stats) => $stats['total'] === 0);
+    }
+
+    public function test_http_200_without_confirmation_keeps_hold_and_logs_only_safe_response_shape(): void
+    {
+        [$agent] = $this->setupCourier();
+        Log::spy();
+        $this->fakeCourier(['success' => false, 'rmk' => 'Unrecognized provider response PRIVATE-CUSTOMER']);
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+
+        $this->assertSame('needs_reconciliation', $shipment->status);
+        $this->assertNull($shipment->tracking_number);
+        $this->assertStringNotContainsString('PRIVATE-CUSTOMER', $shipment->reconciliation_note);
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'Delhivery manifest outcome uncertain'
+            && $context['shipment_id'] === $shipment->id && $context['http_status'] === 200
+            && $context['reason_code'] === null && $context['response_shape'] === 'json_object'
+            && $context['success_type'] === 'bool' && $context['packages_present'] === false
+            && $context['response_success'] === false && $context['package_success'] === false
+            && $context['reference_matches'] === false && $context['awb_present'] === false
+            && ! str_contains(json_encode($context), 'PRIVATE-CUSTOMER'))->once();
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::whereIn('type', ['release', 'debit'])->count());
+    }
+
+    public function test_http_200_non_json_response_is_uncertain_and_safe_to_log(): void
+    {
+        [$agent] = $this->setupCourier();
+        Log::spy();
+        $this->fakeCourier('<html>PRIVATE-CUSTOMER</html>');
+        $shipment = app(BookingService::class)->book($agent, $this->data());
+
+        $this->assertSame('needs_reconciliation', $shipment->status);
+        $this->assertNull($shipment->tracking_number);
+        $this->assertStringNotContainsString('PRIVATE-CUSTOMER', $shipment->reconciliation_note);
+        Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context) => $message === 'Delhivery manifest outcome uncertain'
+            && $context['shipment_id'] === $shipment->id && $context['http_status'] === 200
+            && $context['reason_code'] === null && $context['response_shape'] === 'invalid_or_scalar_json'
+            && $context['success_type'] === 'missing' && $context['packages_present'] === false
+            && $context['response_success'] === false && $context['package_success'] === false
+            && $context['reference_matches'] === false && $context['awb_present'] === false
+            && ! str_contains(json_encode($context), 'PRIVATE-CUSTOMER'))->once();
+        $this->assertSame(15000, (int) $agent->wallet->fresh()->security_hold_paise);
+        $this->assertSame(0, WalletTransaction::whereIn('type', ['release', 'debit'])->count());
     }
 
     public function test_unconfirmed_pickup_request_is_not_shown_as_success(): void

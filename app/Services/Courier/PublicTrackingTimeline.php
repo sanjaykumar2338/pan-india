@@ -26,9 +26,16 @@ final class PublicTrackingTimeline
         $status = self::publicStatus($tracking['status'] ?? null);
         $events = [];
         $observed = [];
+        $location = null;
 
-        foreach (array_slice(is_array($raw['Scans'] ?? null) ? $raw['Scans'] : [], -50) as $scan) {
+        $scans = array_map(function ($scan) {
             $detail = is_array($scan) && is_array($scan['ScanDetail'] ?? null) ? $scan['ScanDetail'] : [];
+            return ['detail' => $detail, 'timestamp' => self::scanTimestamp($detail['ScanDateTime'] ?? null)];
+        }, is_array($raw['Scans'] ?? null) ? $raw['Scans'] : []);
+        usort($scans, fn ($a, $b) => $a['timestamp'] <=> $b['timestamp']);
+
+        foreach (array_slice($scans, -50) as $scan) {
+            $detail = $scan['detail'];
             $scanName = is_string($detail['Scan'] ?? null) ? trim($detail['Scan']) : '';
             $stage = self::stageFor($scanName);
             $event = [
@@ -37,6 +44,9 @@ final class PublicTrackingTimeline
                 'location' => self::location($detail['ScannedLocation'] ?? null),
             ];
             $events[] = $event;
+            if ($scan['timestamp'] !== null) {
+                $location = $event['location'];
+            }
             if ($stage !== null) {
                 $observed[$stage] = $event;
             }
@@ -72,7 +82,7 @@ final class PublicTrackingTimeline
             ];
         }
 
-        return compact('status', 'updated', 'events', 'stages', 'route', 'eta');
+        return compact('status', 'updated', 'events', 'stages', 'route', 'eta', 'location');
     }
 
     private static function stageFor(string $value): ?string
@@ -120,6 +130,18 @@ final class PublicTrackingTimeline
         }
     }
 
+    private static function scanTimestamp(mixed $value): ?int
+    {
+        if (! is_string($value) || ! preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/', $value)) {
+            return null;
+        }
+        try {
+            return Carbon::parse($value)->getTimestamp();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     private static function etaDate(mixed $value): ?string
     {
         if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value)) {
@@ -138,7 +160,7 @@ final class PublicTrackingTimeline
             return null;
         }
         // Show only a coarse city/state from a facility label, never a free-text address.
-        if (preg_match('/^([A-Za-z][A-Za-z .-]{1,39})_[A-Za-z _-]*(?:_GW|_Hub|_DC) \(([A-Za-z ]+)\)$/i', $value, $parts)
+        if (preg_match('/^([A-Za-z][A-Za-z .-]{1,39})_[A-Za-z _-]*(?:_GW|_Hub|_DC|_C) \(([A-Za-z ]+)\)$/i', $value, $parts)
             || preg_match('/^([A-Za-z][A-Za-z .-]{1,39})\s+(?:Hub|Gateway|GW|DC|Facility|Center)\s*\(([A-Za-z ]+)\)$/i', $value, $parts)) {
             return trim($parts[1]).', '.trim($parts[2]);
         }

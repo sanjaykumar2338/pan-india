@@ -142,6 +142,30 @@ class PublicHomepageTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_direct_awb_latest_location_uses_timestamp_and_never_creates_a_booking(): void
+    {
+        CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'environment' => 'production', 'api_token' => 'test-token']);
+        $shipment = ['AWB' => '78640610000011', 'Status' => ['Status' => 'In Transit'], 'Origin' => 'Delhi Hub',
+            'Scans' => [
+                ['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-29T15:00:00', 'ScannedLocation' => 'Mumbai Hub']],
+                ['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-27T09:00:00', 'ScannedLocation' => 'Pune Hub']],
+            ]];
+        Http::fake(['https://track.delhivery.com/api/v1/packages/json/*' => Http::sequence()
+            ->push(['ShipmentData' => [['Shipment' => $shipment]]])
+            ->push(['ShipmentData' => [['Shipment' => array_replace($shipment, ['Scans' => [
+                ['ScanDetail' => ['Scan' => 'In Transit', 'ScanDateTime' => '2026-12-29T15:00:00']],
+                ['ScanDetail' => ['Scan' => 'Manifested', 'ScanDateTime' => '2026-12-27T09:00:00', 'ScannedLocation' => 'Pune Hub']],
+            ]])]]])]);
+
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()
+            ->assertSee('<span>Latest scan location</span><strong>Mumbai</strong>', false);
+        $this->post('/track', ['awb' => '78640610000011'])->assertOk()
+            ->assertDontSee('Latest scan location');
+        $this->assertSame(0, Shipment::count());
+        $this->assertSame(0, \App\Models\WalletTransaction::count());
+        Http::assertSentCount(2);
+    }
+
     public function test_unmatched_awb_handles_unknown_failure_and_provider_rate_limit(): void
     {
         CourierProvider::create(['code' => 'delhivery', 'name' => 'Delhivery', 'environment' => 'production', 'enabled' => true, 'api_token' => 'secret-test-token']);
