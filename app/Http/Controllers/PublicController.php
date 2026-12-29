@@ -44,8 +44,27 @@ class PublicController extends Controller
             'title' => self::POLICIES[$policy],
             'content' => $html ? PolicyHtml::sanitize($content) : $content,
             'html' => $html,
-            'final' => ($settings[$policy.'_status'] ?? 'draft') === 'final',
+            'final' => ($settings[$policy.'_status'] ?? 'draft') === 'final' && filled($settings[$policy] ?? null),
         ]);
+    }
+
+    public function sitemap()
+    {
+        $urls = [route('home'), route('register')];
+        $keys = [];
+        foreach (array_keys(self::POLICIES) as $slug) {
+            $keys[] = $slug;
+            $keys[] = $slug.'_status';
+        }
+        $settings = SystemSetting::whereIn('key', $keys)->pluck('value', 'key');
+        foreach (array_keys(self::POLICIES) as $slug) {
+            if (($settings[$slug.'_status'] ?? null) === 'final' && filled($settings[$slug] ?? null)) {
+                $urls[] = route('public.policy', ['policy' => $slug]);
+            }
+        }
+
+        return response()->view('public.sitemap', ['urls' => $urls])
+            ->header('Content-Type', 'application/xml; charset=UTF-8');
     }
 
     public function track(Request $request, DelhiveryProvider $courier)

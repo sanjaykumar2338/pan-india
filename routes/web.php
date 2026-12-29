@@ -28,6 +28,7 @@ Route::post('/webhooks/razorpay', RazorpayWebhookController::class)->name('razor
 Route::get('/', [\App\Http\Controllers\PublicController::class, 'home'])->name('home');
 Route::get('/track', [\App\Http\Controllers\PublicController::class, 'home']);
 Route::post('/track', [\App\Http\Controllers\PublicController::class, 'track'])->middleware('throttle:10,1')->name('public.track');
+Route::get('/sitemap.xml', [\App\Http\Controllers\PublicController::class, 'sitemap'])->name('public.sitemap');
 Route::get('/{policy}', [\App\Http\Controllers\PublicController::class, 'policy'])->whereIn('policy', ['privacy-policy', 'terms-and-conditions', 'refund-cancellation-policy'])->name('public.policy');
 Route::middleware('guest')->group(function () {
     Route::get('/admin-access', [AuthController::class, 'loginForm'])->name('admin.login');
